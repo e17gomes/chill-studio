@@ -1,6 +1,6 @@
-import Modules from './Modules'
+import Modules from './features/modules/Modules'
 import {Boxes} from 'lucide-react'
-import {Confirmation} from './Confirmation'
+import {Confirmation} from './components/Confirmation'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -24,15 +24,15 @@ import {
   PanelLeftOpen,
   Monitor,
 } from 'lucide-react'
-import './style.css'
-import Studio from './Studio'
-import Agenda from './Agenda'
-import Accounts from './Accounts'
-import { Trash } from './Library'
-import { client } from './api'
-import { WindowControls, dragHeader } from './WindowControls'
+import './app/style.css'
+import Studio from './features/studio/Studio'
+import Agenda from './features/agenda/Agenda'
+import Accounts from './features/accounts/Accounts'
+import { Trash } from './features/library/Library'
+import { client } from './lib/api'
+import { WindowControls, dragHeader } from './app/WindowControls'
 import { ScrollArea } from './components/ui/scroll-area'
-import './shell.css'
+import './app/shell.css'
 
 const pages = [
   ['/', 'Cortes', Scissors, () => <Studio />],

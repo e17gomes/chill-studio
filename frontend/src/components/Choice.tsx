@@ -1,5 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { cn } from '../utils'
+import { cn } from '../lib/utils'
 import './choice.css'
 
 type ChoiceProps = {

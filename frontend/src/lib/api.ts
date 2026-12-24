@@ -1,4 +1,4 @@
-import {ask} from './Confirmation'
+import {ask} from '../components/Confirmation'
 import {api} from './native'
 export {api}
 import { QueryClient } from '@tanstack/react-query'

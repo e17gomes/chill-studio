@@ -1,4 +1,4 @@
-import { Choice } from './components/Choice'
+import { Choice } from '../../components/Choice'
 import { useState, useRef, useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -15,15 +15,15 @@ import {
   Captions,
   Frame,
 } from 'lucide-react'
-import { api, client, error } from './api'
-import { Button } from './components/ui/button'
-import { Input } from './components/ui/input'
-import { Card } from './components/ui/card'
-import { Badge } from './components/ui/badge'
-import { Slider } from './components/ui/slider'
-import { Switch } from './components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
-import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './components/ui/accordion'
+import { api, client, error } from '../../lib/api'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Card } from '../../components/ui/card'
+import { Badge } from '../../components/ui/badge'
+import { Slider } from '../../components/ui/slider'
+import { Switch } from '../../components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '../../components/ui/accordion'
 
 const rgb = z.string().regex(/^#[0-9a-f]{6}$/i)
 const config = z.object({

@@ -1,5 +1,5 @@
 import {useSyncExternalStore} from 'react'
-import {AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction} from './components/ui/alert-dialog'
+import {AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction} from './ui/alert-dialog'
 
 type Question={message:string;action:string;text?:string;resolve:(ok:boolean)=>void;focus:HTMLElement|null}
 const queue:Question[]=[]

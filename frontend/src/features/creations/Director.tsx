@@ -1,12 +1,12 @@
-import {ask} from './Confirmation'
-import {Media} from './Media'
+import {ask} from '../../components/Confirmation'
+import {Media} from '../../components/Media'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, client, error } from './api'
+import { api, client, error } from '../../lib/api'
 import { CircleCheck, Circle } from 'lucide-react'
-import { Choice } from './components/Choice'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from './components/ui/tabs'
+import { Choice } from '../../components/Choice'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import {
   brief,
   episode,

@@ -1,9 +1,9 @@
 import {useQuery} from '@tanstack/react-query'
 import {useState} from 'react'
 import {Check,Download,LoaderCircle} from 'lucide-react'
-import {api,error} from './api'
+import {api,error} from '../../lib/api'
 import {toast} from 'sonner'
-import {ask} from './Confirmation'
+import {ask} from '../../components/Confirmation'
 type Mod={id:string;name:string;detail:string;ready:boolean;size:number;source:string}
 export default function Modules(){
  const {data,refetch,isError}=useQuery({queryKey:['modules'],queryFn:()=>api<Mod[]>('/modules')})

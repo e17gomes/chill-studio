@@ -1,11 +1,11 @@
-import {ask} from './Confirmation'
+import {ask} from '../../components/Confirmation'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, Music2, Play, RefreshCw } from 'lucide-react'
-import { api, client, error, names } from './api'
-import { Choice } from './components/Choice'
+import { api, client, error, names } from '../../lib/api'
+import { Choice } from '../../components/Choice'
 
 type Data = {
   connected: boolean
