@@ -2,7 +2,8 @@ import tempfile, pathlib, time, threading, json
 from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from waitress import create_server
-import studio, agenda, publicar
+from backend import ROOT, studio
+from backend.publicacao import agenda, publicar
 from flask import Flask
 from concurrent.futures import ThreadPoolExecutor
 
@@ -15,8 +16,8 @@ def run(base):
         agenda.install(app,base,pool,studio.clip)
         for route,func,method in [('/lista',studio.listing,'GET'),('/fila/<i>/<name>',studio.queue,'POST'),('/video/<i>/<name>',studio.video,'GET')]:
             app.add_url_rule(route,view_func=func,methods=[method])
-        app.add_url_rule('/',view_func=lambda:(pathlib.Path('index.html').read_text(encoding='utf8')))
-        app.add_url_rule('/painel.js','panel',lambda:(pathlib.Path('painel.js').read_text(encoding='utf8'),200,{'Content-Type':'application/javascript'}))
+        app.add_url_rule('/',view_func=lambda:((ROOT/'legado/index.html').read_text(encoding='utf8')))
+        app.add_url_rule('/painel.js','panel',lambda:((ROOT/'legado/painel.js').read_text(encoding='utf8'),200,{'Content-Type':'application/javascript'}))
         server=create_server(app,host='127.0.0.1',port=0)
         threading.Thread(target=server.run,daemon=True).start()
         try:

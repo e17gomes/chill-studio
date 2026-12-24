@@ -2,7 +2,9 @@ import tempfile, pathlib, threading, os
 from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from waitress import create_server
-import studio, agenda, publicar, lixeira
+from backend import studio
+from backend.biblioteca import lixeira
+from backend.publicacao import agenda, publicar
 from flask import Flask
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

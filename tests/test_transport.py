@@ -1,8 +1,8 @@
 import tempfile,unittest,uuid,base64
 from unittest.mock import patch
 from pathlib import Path
-import desktop_worker as w
-import studio
+from backend import studio
+from backend.desktop import worker as w
 
 class Transport(unittest.TestCase):
     def test_local(self):

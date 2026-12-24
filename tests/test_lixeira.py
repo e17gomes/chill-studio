@@ -1,7 +1,7 @@
 import json, tempfile, threading, unittest
 from pathlib import Path
 from flask import Flask
-import lixeira
+from backend.biblioteca import lixeira
 
 class TrashTests(unittest.TestCase):
     def setUp(self):

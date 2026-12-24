@@ -1,4 +1,4 @@
-import publicar as pub
+from backend.publicacao import publicar as pub
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import json

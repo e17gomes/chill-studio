@@ -5,7 +5,8 @@ import sys
 from pathlib import Path
 
 child_code = """
-import desktop_server as desktop, time
+import time
+from backend.web import servidor as desktop
 from waitress import create_server
 def isolated(app, **options):
     options["port"]=0
@@ -24,7 +25,7 @@ desktop.main()
 """
 
 def test():
-    proc=subprocess.Popen([sys.executable,'-c',child_code],cwd=Path(__file__).parent,
+    proc=subprocess.Popen([sys.executable,'-c',child_code],cwd=Path(__file__).resolve().parent.parent,
                           stdin=subprocess.PIPE,stdout=subprocess.PIPE,creationflags=0x08000000)
     try:
         port=int(proc.stdout.readline())

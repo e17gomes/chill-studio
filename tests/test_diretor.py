@@ -6,7 +6,8 @@ from unittest.mock import patch
 from flask import Flask
 from waitress import create_server
 from playwright.sync_api import sync_playwright
-import studio, diretor
+from backend import studio
+from backend.criacoes import diretor
 
 def test():
     with TemporaryDirectory() as d, ThreadPoolExecutor(1) as pool, patch.object(studio,'jobs',Path(d)/'projetos'):
