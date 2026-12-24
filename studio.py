@@ -1,0 +1,151 @@
+from pathlib import Path
+import os, sys, subprocess, json, uuid, shutil, re
+from concurrent.futures import ThreadPoolExecutor
+from flask import Flask, request, send_file, send_from_directory, abort
+from functools import wraps
+import agenda, lixeira
+import diretor
+from ajustes import options
+from waitress import serve
+from legendas_post import copy_for
+
+base=Path(__file__).resolve().parent
+from catalog import Catalog
+store=Catalog(base)
+jobs=base/'projetos'
+jobs.mkdir(exist_ok=True)
+pool=ThreadPoolExecutor(1)
+app=Flask(__name__)
+app.config['MAX_CONTENT_LENGTH']=3*1024**3
+host='localhost:8787'
+
+@app.before_request
+def guard():
+    if request.environ.get("chill.ipc"):return
+    if request.host!=host or (request.method=='POST' and request.headers.get('Origin')!='http://'+host):
+        abort(403)
+
+def run(p,src,n,lo,hi,settings):
+    state=p/'estado'
+    try:
+        state.write_text('Processando')
+        cfg,start,end,manual=settings
+        if manual:cfg.update(min_seconds=2,max_seconds=180,chill_exact=True)
+        (p/'clipper.yaml').write_text(json.dumps(cfg,indent=2),encoding='utf8')
+        folder=p/'saida'
+        exe=[sys.executable,str(base/'clipsmith/scripts/clipper_cli.py')]
+        args=[*exe,'prepare' if manual else 'run',src,'--out',str(folder),'--language','pt','--model','base']
+        if not manual:args+=['--ai','heuristic','--clips',str(n),'--min-seconds',str(lo),'--max-seconds',str(hi)]
+        if start:args+=['--start',str(start)]
+        if end:args+=['--end',str(end)]
+        with (p/'log').open('w') as log:
+            def execute(cmd):
+                subprocess.run(cmd,stdin=subprocess.DEVNULL,cwd=p,env=dict(os.environ,PYTHONUTF8='1',PYTHONUNBUFFERED='1',HF_HUB_OFFLINE='1'),stdout=log,stderr=subprocess.STDOUT,check=True,creationflags=0x08000000)
+            execute(args)
+            if manual:
+                window=json.loads((folder/'meta.json').read_text(encoding='utf8'))['window']
+                moment={'start':window[0],'end':window[1],'title':'Trecho selecionado','keep_times':True}
+                (folder/'moments.json').write_text(json.dumps([moment]),encoding='utf8')
+                execute([*exe,'render',str(folder)])
+        state.write_text('Pronto' if list((p/'saida/clips').glob('*.mp4')) else 'Sem cortes')
+    except Exception as e:
+        state.write_text('Erro')
+        (p/'erro').write_text(str(e),encoding='utf8')
+
+dist=base/'frontend/dist'
+@app.get('/')
+@app.get('/agenda')
+@app.get('/lixeira')
+@app.get('/contas')
+@app.get('/criacoes')
+def home():
+    # Browsers with the earlier JS bundle still fetch these URLs as JSON.
+    if request.path in ('/agenda','/lixeira') and (request.headers.get('Sec-Fetch-Dest')=='empty' or 'application/json' in request.headers.get('Accept','')) and 'text/html' not in request.headers.get('Accept',''):
+        return app.view_functions['agenda' if request.path=='/agenda' else 'contents']()
+    return send_file(dist/'index.html' if (dist/'index.html').exists() else base/'index.html',max_age=0)
+
+@app.get('/assets/<path:name>')
+def asset(name):
+    return send_from_directory(dist/'assets',name)
+
+def serialized(fn):
+    @wraps(fn)
+    def handler(*args,**kwargs):
+        with agenda.lock:return fn(*args,**kwargs)
+    return handler
+
+@app.get('/painel.js')
+def panel(): return send_file(base/'painel.js',mimetype='application/javascript')
+
+@app.post('/criar')
+def create():
+    f=request.files.get('file')
+    url=request.form.get('url','').strip()
+    n,lo,hi=[request.form.get(k,0,type=int) for k in ('n','lo','hi')]
+    if not (1<=n<=10 and 5<=lo<=hi<=180): abort(400)
+    try:settings=options(request.form)
+    except ValueError as e:return {'error':str(e)},400
+    if f:
+        ext=Path(f.filename).suffix.lower()
+        if ext not in ['.mp4','.mov','.webm','.mkv']: abort(400)
+    elif not re.fullmatch(r'https://(?:(?:www|m)\.)?(?:youtube\.com/(?:watch\?v=|shorts/)|youtu\.be/)([\w-]{11})(?:[?&].*)?',url): abort(400)
+    p=jobs/uuid.uuid4().hex
+    p.mkdir()
+    if f:
+        src=p/('video'+ext)
+        f.save(src)
+    else:
+        src='https://youtu.be/'+re.split('[?&]',url.replace('watch?v=',''))[0].split('/')[-1]
+    (p/'nome').write_text(f.filename if f else src,encoding='utf8')
+    (p/'estado').write_text('Na fila')
+    pool.submit(run,p,str(src),n,lo,hi,settings)
+    return {'id':p.name}
+
+@app.get('/lista')
+@serialized
+def listing():
+    out=[]
+    for p in sorted(jobs.iterdir(),key=lambda d:d.stat().st_ctime,reverse=True):
+        if not (p/'estado').exists(): continue
+        log=(p/'log').read_text(encoding='utf8',errors='replace').strip().splitlines() if (p/'log').exists() else []
+        out.append(dict(id=p.name,nome=(p/'nome').read_text(encoding='utf8'),estado=(p/'estado').read_text(),msg=log[-1][-200:] if log else '',clips=[x.name for x in sorted((p/'saida/clips').glob('*.mp4'))]))
+        item=out[-1]
+        item['bytes']=sum((p/'saida/clips'/name).stat().st_size for name in item['clips'])
+        item['tipo']='criacao' if (p/'roteiro.json').is_file() else 'corte'
+        if item['estado']=='Pronto':
+            item['sugestoes']={name:copy_for(p/'saida/clips'/name) for name in item['clips']}
+    return store.projects(out)
+
+def clip(i,name):
+    if not re.fullmatch('[a-f0-9]{32}',i) or Path(name).name!=name or not name.endswith('.mp4'): abort(404)
+    p=jobs/i/'saida/clips'/name
+    if not p.is_file(): abort(404)
+    return p
+
+@app.get('/video/<i>/<name>')
+def video(i,name): return send_file(clip(i,name),conditional=True)
+
+@app.post('/fila/<i>/<name>')
+@serialized
+def queue(i,name):
+    p=clip(i,name)
+    key=i+'-'+p.stem[:48]
+    dest=base/'fila'/(key+'.mp4')
+    if not dest.exists(): shutil.copyfile(p,dest)
+    for net in ('youtube','tiktok'):
+        path=dest.with_name(key+'-'+net+'.json')
+        if not path.exists():
+            script=jobs/i/'roteiro.json'
+            meta=store.load(script) if script.exists() else {}
+            n=meta.get('nicho','chill')
+            store.save(path,dict(nicho=n,rede=net,arquivo=dest.name,**copy_for(p),quando='',ia=bool(meta),infantil=n=='animacoes',aprovado=False))
+    return {'ok':True}
+
+agenda.install(app,base,pool,clip)
+diretor.install(app,base,pool)
+lixeira.install(app,base,agenda.lock)
+
+if __name__=='__main__':
+    for state in jobs.glob('*/estado'):
+        if state.read_text() in ('Na fila','Processando'): state.write_text('Interrompido')
+    serve(app,host='127.0.0.1',port=8787,max_request_body_size=3*1024**3)

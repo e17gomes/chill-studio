@@ -1,0 +1,231 @@
+import {ask} from './Confirmation'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useBlocker } from '@tanstack/react-router'
+import { toast } from 'sonner'
+import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, Music2, Play, RefreshCw } from 'lucide-react'
+import { api, client, error, names } from './api'
+import { Choice } from './components/Choice'
+
+type Data = {
+  connected: boolean
+  map: Record<string, string>
+  channels: { id: string; name: string; service: string }[]
+}
+const icons = { chill: Clapperboard, animacoes: Box, novelas: Cherry }
+const nets = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
+export default function Accounts() {
+  const { data: s, isError } = useQuery({
+    queryKey: ['agenda'],
+    queryFn: () => api<Data>('/api/agenda'),
+  })
+  const [editing, edit] = useState(false),
+    [key, setKey] = useState(''),
+    [changes, set] = useState<Record<string, string>>({}),
+    [busy, wait] = useState(false)
+  const dirty = Object.keys(changes).length > 0
+  useBlocker({
+    shouldBlockFn: async () => busy || (dirty && !(await ask('Descartar as alterações não salvas?','Descartar alterações'))),
+    enableBeforeUnload: dirty || busy,
+  })
+  if (!s) return <p>{isError ? 'Não foi possível consultar as contas.' : 'Carregando…'}</p>
+  const values = Object.fromEntries(Object.entries({ ...s.map, ...changes }).filter(([, v]) => v))
+  const ids = Object.values(values),
+    shared = new Set(ids).size < ids.length
+  async function sync(replace: boolean) {
+    if (replace && !key.trim()) return toast.error('Informe a chave pessoal.')
+    if (dirty && !(await ask('Descartar alterações e atualizar os canais?','Atualizar canais'))) return
+    if (
+      replace &&
+      s?.connected &&
+      !(await ask('Substituir a chave? Os perfis ausentes na nova conta perderão o vínculo local.','Substituir chave'))
+    )
+      return
+    wait(true)
+    try {
+      await api('/conectar', { key: replace ? key.trim() : '' })
+      setKey('')
+      edit(false)
+      set({})
+      await client.invalidateQueries({ queryKey: ['agenda'] })
+      toast.success('Canais atualizados.')
+    } catch (e) {
+      error(e)
+    } finally {
+      wait(false)
+    }
+  }
+  async function save() {
+    wait(true)
+    try {
+      await api('/mapa', values)
+      await client.invalidateQueries({ queryKey: ['agenda'] })
+      set({})
+      toast.success('Contas salvas.')
+    } catch (e) {
+      error(e)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="accounts space-y-6" inert={busy}>
+      <div className="line flex-wrap">
+        <div>
+          <h1>Contas</h1>
+          <p>Escolha onde publicar os vídeos de cada nicho.</p>
+        </div>
+        <a
+          className="primary"
+          target="_blank"
+          rel="noreferrer"
+          href="https://account.buffer.com/channels"
+        >
+          Adicionar canal no Buffer <ArrowUpRight />
+        </a>
+      </div>
+      <div className="panel">
+        <div className="line flex-wrap">
+          <div className="identity">
+            <Layers />
+            <div>
+              <h2>
+                Buffer <small>{s.connected ? 'Configurado' : 'Sem chave'}</small>
+              </h2>
+              <p>
+                {s.connected
+                  ? s.channels.length +
+                    (s.channels.length === 1 ? ' canal disponível' : ' canais disponíveis')
+                  : 'Conecte sua conta para escolher os canais.'}
+              </p>
+            </div>
+          </div>
+          {s.connected && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => {
+                  edit(!editing)
+                  setKey('')
+                }}
+              >
+                {editing ? 'Cancelar' : 'Trocar chave'}
+              </button>
+              <button className="secondary" onClick={() => sync(false)}>
+                <RefreshCw />
+                Atualizar canais
+              </button>
+            </div>
+          )}
+        </div>
+        {(editing || !s.connected) && (
+          <form
+            className="mt-5 space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              sync(true)
+            }}
+          >
+            <label>
+              Chave de API do Buffer
+              <input
+                required
+                id="key"
+                type="password"
+                autoComplete="off"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+            </label>
+            <p>
+              A chave é protegida pelo Windows neste perfil.{' '}
+              <a
+                href="https://developers.buffer.com/guides/authentication.html"
+                target="_blank"
+                rel="noreferrer"
+                className="text-lime-300"
+              >
+                Como gerar minha chave ↗
+              </a>
+            </p>
+            <button className="primary">Buscar canais</button>
+          </form>
+        )}
+      </div>
+      <div className="panel !p-0 overflow-hidden">
+        <div className="line p-5 flex-wrap">
+          <div>
+            <h2>Destinos de publicação</h2>
+            <p>Depois de vincular uma conta no Buffer, clique em “Atualizar canais”.</p>
+          </div>
+          <small>{ids.length} de 6 destinos selecionados</small>
+        </div>
+        {Object.entries(names).map(([n, name]) => {
+          const Icon = icons[n as keyof typeof icons],
+            count = Object.keys(values).filter((k) => k.startsWith(n + '-')).length
+          return (
+            <div key={n} className="matrix">
+              <div className={'identity ' + n}>
+                <Icon />
+                <div>
+                  <h3>{name}</h3>
+                  <small>{['Sem destino', '1 rede selecionada', '2 redes selecionadas'][count]}</small>
+                </div>
+              </div>
+              {Object.entries(nets).map(([net, label]) => {
+                const id = n + '-' + net,
+                  opts = s.channels.filter((c) => c.service === net)
+                return (
+                  <label key={net}>
+                    <span className="flex items-center gap-2">
+                      {net === 'tiktok' ? <Music2 /> : <Play className="text-red-400" />}
+                      {label}
+                    </span>
+                    <Choice
+                      label={`${label} · ${name}`}
+                      name={id}
+                      className={values[id] ? 'linked' : ''}
+                      disabled={!opts.length}
+                      value={values[id] || ''}
+                      onValueChange={(v) => {
+                        const c = { ...changes, [id]: v }
+                        if (v === (s.map[id] || '')) delete c[id]
+                        set(c)
+                      }}
+                      options={[
+                        { value: '', label: opts.length ? 'Selecionar canal' : 'Sem canal disponível' },
+                        ...opts.map((c) => ({
+                          value: c.id,
+                          label:
+                            (net === 'tiktok' && !c.name.startsWith('@') ? '@' : '') +
+                            c.name +
+                            (opts.filter((x) => x.name === c.name).length > 1
+                              ? ' · ' + c.id.slice(-5)
+                              : ''),
+                        })),
+                      ]}
+                    />
+                  </label>
+                )
+              })}
+            </div>
+          )
+        })}
+        <div className="line flex-wrap p-5 bg-black/15">
+          <p role="status">
+            {shared
+              ? 'Uma conta está selecionada em mais de um nicho.'
+              : dirty
+                ? 'Alterações ainda não salvas.'
+                : 'Os vídeos já agendados mantêm o destino original.'}
+          </p>
+          <div className="flex gap-1">
+            {dirty && <button onClick={() => set({})}>Desfazer</button>}
+            <button className="primary" disabled={!dirty} onClick={save}>
+              Salvar contas por nicho
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

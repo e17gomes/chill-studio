@@ -1,0 +1,209 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chill Studio · Cortes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101113;color:#f7f6f2;font:15px "Segoe UI",sans-serif}header,main{width:min(1140px,92%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:24px 0;border-bottom:1px solid #333438}strong{font-size:22px;letter-spacing:-1px}i{color:#bdff65}small,p,label{color:#acafb6}main{padding:36px 0}h1{font-size:clamp(32px,4vw,48px);letter-spacing:-2px;margin:0 0 28px}section{display:grid;grid-template-columns:minmax(330px,4fr) 6fr;gap:26px;align-items:start}form,article,.empty{border-radius:20px;background:#1a1c20;padding:24px;border:1px solid #2c2f34}h2{font-size:20px;margin:0 0 20px;letter-spacing:-.5px}input,select,button,a{font:inherit;color:inherit;background:#25282e;border:1px solid #36393e;border-radius:10px;padding:12px;width:100%;min-width:0;text-decoration:none}button,a{font-weight:600;cursor:pointer;text-align:center}button:hover,a:hover{filter:brightness(1.16)}label{display:block;font-size:13px;flex:1;margin:16px 0 6px}label input{margin-top:7px;color:white;font-size:16px}#drop{cursor:pointer;display:grid;place-items:center;text-align:center;border:1px dashed #667161;background:#202620;padding:30px 12px;border-radius:14px;gap:9px;overflow-wrap:anywhere;color:white;font-size:15px}svg{width:36px;stroke:#bdff65;fill:none;stroke-width:1.6}#go{background:#bdff65;color:#16200c;margin-top:24px;border:none;font-size:16px;padding:15px}#go:disabled{opacity:.5}article{margin-bottom:14px}b{overflow-wrap:anywhere}em{font:600 12px "Segoe UI";background:#293421;color:#bdff65;border-radius:28px;padding:6px 12px;white-space:nowrap}video{background:#08090a;width:100%;height:clamp(290px,46vh,540px);border-radius:12px;margin:18px 0 10px}p{overflow-wrap:anywhere;font-size:13px;margin-bottom:0}.empty{padding:70px 20px;text-align:center}#msg{color:#ffbf92}#list{min-width:0}summary{cursor:pointer;margin-top:14px;color:#bbb}#jobs{min-width:0}.row a,.row button{font-size:14px}#file{display:none}@media(max-width:790px){section{grid-template-columns:1fr}form,article{padding:16px}}
+</style>
+<header><strong><i>◢◢</i> Chill Studio</strong><small><i>●</i> &nbsp; Local · CPU</small></header>
+<style>
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:28px}nav button{width:auto;color:#ccc;background:none;border:0;padding:10px 15px}nav button.on{color:#15191a;background:#bcff68}textarea{background:#25282e;color:white;font:inherit;border:1px solid #36393e;border-radius:10px;padding:12px;width:100%;resize:vertical}input[type=checkbox]{width:auto;accent-color:#bcff68}button.primary{background:#bcff68;color:#171a1d;margin-top:16px}#posts{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))}#posts article{min-width:0}#posts video{height:230px}details{margin:14px 0}#contas{max-width:700px}#contas a{display:inline;padding:0;border:0;color:#bcff68;background:none}#contas label{display:block}#note{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#ebffcc;color:#121513;border-radius:12px;padding:15px;z-index:5;max-width:90%;box-shadow:0 6px 32px #0008}button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}
+</style>
+<main><nav><button class="on">Cortes</button><button>Criações</button><button>Agenda</button><button>Contas</button></nav>
+<div id="note" hidden role="status"></div>
+<style>
+main #contas{max-width:none;color-scheme:dark;--line:#303238;--lime:#bcff68}
+#contas h1,#contas h2,#contas h3,#contas p,#contas details{margin:0}
+#contas p{line-height:1.55;font-size:14px;color:#b4b7c0}
+#contas .flex{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+#contas .intro{margin-bottom:25px}
+#contas .intro p{margin-top:5px}
+#contas button,#contas .external{width:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;margin:0;padding:11px 16px;border-radius:11px;transition:background-color .15s ease,scale .15s ease}
+#contas .external{background:#bcff68;color:#12200a;font-weight:650}
+#contas button:active,#contas .external:active{scale:.96}
+#contas :focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+#contas svg{width:20px;height:20px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#contas .service{padding:20px 24px;background:linear-gradient(110deg,#21272a,#191b1e 65%);margin-bottom:22px}
+#contas .identity{display:flex;align-items:center;gap:14px;min-width:0}
+#contas .mark{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:#f1f2ed;color:#17191e;flex:none}
+#contas .mark svg{width:24px;height:24px}
+#contas .actions{display:flex;gap:10px;flex-wrap:wrap}
+#contas .quiet{background:none;border-color:transparent;color:#c7c9cf}
+#contas .quiet:hover{background:#303339}
+#contas .state{font-weight:550;font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;color:#c1c5ce;background:#303339;border-radius:20px;letter-spacing:0;vertical-align:middle;margin-left:6px}
+#contas .state:before{content:'';width:6px;height:6px;background:currentColor;border-radius:50%}
+#contas .state.ok{color:#b6f67f;background:#2b3925}
+#contas #connection{margin-top:4px;font-size:13px}
+#contas #keybox{margin-top:18px;border-top:1px solid #393c42;padding-top:16px}
+#contas #keybox label{margin-top:0;color:white;font-weight:600}
+#contas #keybox input{background:#121417;flex:1;min-width:155px}
+#contas #keybox p{font-size:13px;margin-top:8px}
+#contas #config{padding:0;overflow:hidden}
+#contas .cap,#contas .foot{padding:20px 24px}
+#contas .cap p{margin-top:3px;font-size:13px}
+#contas .foot{background:#16181b;border-top:1px solid var(--line)}
+#contas .foot p{font-size:13px}
+#contas .matrix{display:grid;grid-template-columns:1fr 1.1fr 1.1fr;align-items:center;gap:22px;padding:19px 24px;border-top:1px solid var(--line)}
+#contas .cols{background:#151619;padding-block:12px;color:#c4c7ce;font-size:13px;font-weight:600}
+#contas .cols span,#contas .net{display:flex;align-items:center;gap:8px}
+#contas .tiktok svg{color:#f4f6f7;filter:drop-shadow(-1px -1px #18caca) drop-shadow(1px 1px #fa3365)}
+#contas .youtube svg{color:#ff4856}
+#contas .matrix h3{font-size:16px;letter-spacing:-.3px}
+#contas .matrix small{display:block;margin-top:4px;color:#a6aab5}
+#contas .chill .mark{background:#293821;color:#baff73}
+#contas .animacoes .mark{background:#202f47;color:#91c9ff}
+#contas .novelas .mark{background:#422939;color:#ffaccc}
+#contas .matrix label{margin:0;position:relative;min-width:0}
+#contas .matrix select{background:#121417;color:#b7bac3;padding:13px 28px 13px 14px;font-size:14px;text-overflow:ellipsis}
+#contas .matrix select:disabled{opacity:1;border-style:dashed;background:#1d1f23;color:#9b9fa9}
+#contas label.linked select{padding-left:32px;color:#f5f6f3;border-color:#46573a}
+#contas label.linked:before{content:'';position:absolute;left:15px;bottom:20px;width:7px;height:7px;background:var(--lime);border-radius:50%}
+#contas .matrix .net{display:none}
+#contas #counts{font-size:13px;color:#c4cad0}
+#contas button:disabled{cursor:default;opacity:.5}
+#contas #mapStatus.warn{color:#ffd18a}
+@media(max-width:800px){
+#contas .matrix{grid-template-columns:1fr 1fr;gap:15px;padding:18px}
+#contas .cols{display:none}
+#contas .matrix .identity{grid-column:1/-1}
+#contas .matrix .net{display:flex;margin-bottom:7px}
+#contas .cap,#contas .foot,#contas .service{padding:18px}
+}
+@media(max-width:540px){
+#contas .matrix{grid-template-columns:minmax(0,1fr)}
+#contas .actions,#contas .external,#contas #connect{width:100%}
+#contas .actions button{flex:1;padding:11px 6px}
+#contas .identity{gap:10px}
+#contas .state{margin-left:2px;font-size:11px}
+#contas .foot #saveMap{flex:2}
+}
+</style>
+<div id="contas" hidden>
+<div class="intro flex"><div><h1>Contas</h1><p>Escolha onde publicar os vídeos de cada nicho.</p></div>
+<a class="external" href="https://account.buffer.com/channels" target="_blank" rel="noreferrer">Adicionar canal no Buffer <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a></div>
+<article class="service">
+<div class="flex"><div class="identity"><div class="mark"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5z" fill="currentColor"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5" stroke-width="2.6"/></svg></div>
+<div><h2>Buffer <span id="bufferState" class="state">Consultando</span></h2><p id="connection" aria-live="polite"></p></div></div>
+<div class="actions"><button id="toggleKey" class="quiet" aria-controls="keybox" aria-expanded="false">Trocar chave</button>
+<button id="syncChannels"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4l-2 3m0-6v6h6M4 13a8 8 0 0 0 14 4l2-3m0 6v-6h-6"/></svg>Atualizar canais</button></div></div>
+<div id="keybox" hidden><label for="key">Chave de API do Buffer</label><div class="flex"><input id="key" type="password" autocomplete="off" placeholder="Cole sua chave pessoal"><button type="button" id="connect" class="primary">Buscar canais</button></div>
+<p>A chave é protegida pelo Windows neste perfil. <a target="_blank" rel="noreferrer" href="https://developers.buffer.com/guides/authentication.html">Como gerar minha chave ↗</a></p></div>
+</article>
+<form id="config"><div class="cap flex"><div><h2>Destinos de publicação</h2><p>Depois de vincular uma conta no Buffer, clique em “Atualizar canais”.</p></div><span id="counts"></span></div>
+<div class="matrix cols" aria-hidden="true"><span>Nicho</span><span class="tiktok">TikTok</span><span class="youtube">YouTube Shorts</span></div>
+<div id="maps"></div>
+<div class="flex foot"><p id="mapStatus" role="status"></p><div class="actions"><button type="button" class="quiet" id="resetMap" hidden>Desfazer</button><button id="saveMap" disabled class="primary">Salvar contas por nicho</button></div></div>
+</form></div>
+<style>
+#schedule{color-scheme:dark;--muted:#b7b9c2}
+#schedule h1{margin:0}#schedule .head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+#schedule .head small{font-size:14px;color:var(--muted)}
+#schedule label{font-size:13px;color:var(--muted);margin:0;display:block;min-width:0}
+#schedule input:not([type=checkbox]),#schedule select,#schedule textarea{display:block;font-size:14px;padding:10px;background:#121417;border-color:#34363b;margin:6px 0 0;color:#f7f8fa;line-height:1.45}
+#schedule input[type=checkbox]{margin:0 6px 0 0;width:16px;height:16px;vertical-align:middle}
+#schedule :focus-visible{outline:2px solid #bcff68;outline-offset:2px}
+#schedule button{font-size:14px;padding:11px 14px;margin:0;transition:scale .15s ease,background-color .15s ease}
+#schedule button:active:not(:disabled){scale:.96}
+#schedule button:disabled{cursor:not-allowed}
+#schedule #batch{display:grid;grid-template-columns:1.35fr .65fr 1fr 1fr;gap:14px;align-items:end;padding:20px 22px;margin:0 0 22px;background:linear-gradient(110deg,#20241f,#1b1d21 62%);border-color:#353b33}
+#batch .row,#batch footer{grid-column:1/-1;flex-wrap:wrap}
+#batch h2{margin:0;font-size:18px}
+#batch #summary{margin:0;color:#bcff68}
+#batch footer{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+#schedule .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}
+#schedule .tools select{width:auto;margin:0;padding:8px 12px}
+#schedule .tools label{flex:none;margin-right:auto}
+#schedule .quick{background:transparent;border:1px solid #44494b;border-radius:24px;width:auto;padding:6px 12px;font-size:13px;color:#ceefa8}
+#posts{grid-template-columns:1fr;gap:18px}
+#posts article{margin:0;display:grid;grid-template-columns:170px minmax(0,1.45fr) minmax(245px,1fr);gap:16px 22px;align-items:start;padding:20px;position:relative}
+#posts article:has(>label input:checked){border-color:#99c566;box-shadow:0 0 0 1px #99c566}
+#posts article>label{position:absolute;right:18px;top:21px;cursor:pointer}
+#posts .cardtop{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding-right:125px;flex-wrap:wrap}
+#posts .cardtop b{font-size:16px;display:flex;align-items:center;gap:9px}
+#posts .cardtop b:before{content:'♪';display:grid;place-items:center;background:#090b0c;text-shadow:-1px 0 cyan,1px 0 red;width:26px;height:26px;border-radius:8px}
+#posts .youtube .cardtop b:before{content:'▶';color:white;font-size:12px;text-shadow:none;background:#dc2538}
+#posts em{background:#303239;color:#e2e4eb}
+#posts .sent em{background:#293421;color:#bcff68}
+#posts .dest{margin:0;font-size:13px}
+#posts video{margin:0;display:block;width:100%;height:auto;aspect-ratio:9/16;outline:1px solid #ffffff16}
+#posts .edit,#posts .timing{display:grid;gap:13px;min-width:0}
+#posts textarea{min-height:134px;resize:vertical}
+#posts .timing{padding-left:20px;border-left:1px solid #36383b}
+#posts .opts{display:flex;gap:12px;flex-wrap:wrap}
+#posts .opts label{flex:none}
+#posts .when{font-size:16px;font-weight:600;color:#bcff68;font-variant-numeric:tabular-nums}
+#posts .actions{display:flex;gap:8px;flex-wrap:wrap}
+#posts .actions button{flex:1 1 130px}
+#posts .actions .primary{flex:1 1 160px}
+#posts .actions .primary:disabled{background:#434741;color:#d6dacd;opacity:.78}
+#schedule .hint{margin:0;font-size:13px;line-height:1.45}
+@media(max-width:950px){#schedule #batch{grid-template-columns:1.5fr 1fr}#posts article{grid-template-columns:145px minmax(0,1fr)}#posts .timing{grid-column:1/-1;padding:0;border:0;grid-template-columns:1fr 1fr;align-items:end}#posts .actions,#posts .hint{grid-column:1/-1}}
+@media(max-width:600px){#schedule #batch,#posts article,#posts .timing{grid-template-columns:minmax(0,1fr);padding:14px}#posts .timing{padding:0}#posts video{width:145px;justify-self:center}#posts .cardtop{padding:0;gap:8px}#posts article>label{position:static}#schedule .tools label{flex-basis:100%}#schedule .tools select{max-width:100%;flex:1}#schedule .head{margin-bottom:14px}}
+</style>
+<div id="schedule" hidden><div class="head"><h1>Agenda</h1><small>Horário de Brasília · UTC−3</small></div>
+<article id="batch" hidden><div class="row"><h2>Programar em lote</h2><p id="summary" aria-live="polite"></p></div>
+<label>Primeiro horário<input type="datetime-local" id="start"></label><label>Intervalo (horas)<input type="number" min="1" max="168" value="4" id="gap"></label>
+<button id="spread">Distribuir horários</button><button class="primary" id="group">Agendar selecionados</button>
+<footer><button class="quick" id="resetStart">Daqui a 1 h</button><span>O mesmo vídeo nas duas redes recebe o mesmo horário. Distribuir horários só salva os rascunhos.</span></footer></article>
+<div class="tools" id="filters"><label><input type="checkbox" id="markAll">Selecionar visíveis</label><select id="network" aria-label="Filtrar rede"><option value="">Todas as redes</option><option value="tiktok">TikTok</option><option value="youtube">YouTube Shorts</option></select><select id="progress" aria-label="Filtrar status"><option value="">Todos os status</option><option value="draft">Rascunhos</option><option value="sent">Agendados</option><option value="error">Atenção</option></select></div>
+<div id="posts"></div></div>
+<div id="workspace"><h1 id="heading">Criar cortes</h1><section>
+<form id="creator" hidden><h2>Do roteiro ao vídeo</h2>
+<label for="theme">Série</label><select id="theme"><option value="novelas">Novela de frutas</option><option value="animacoes">Clube dos blocos · infantil</option></select>
+<label for="title">Título do episódio</label><input required maxlength="36" id="title">
+<label for="script">Roteiro · uma fala por linha</label><textarea id="script" rows="8" required maxlength="650"></textarea>
+<p>Até 16 falas · voz Maria em português · cenas 2D · 540 × 960. Falas longas serão divididas.</p>
+<button type="button" id="sample">Carregar exemplo</button><button class="primary">Gerar episódio →</button></form>
+<form id="form">
+<h2>Vídeo de origem</h2>
+<label id="drop" for="file"><svg viewBox="0 0 24 24"><path d="M12 16V3m-6 6 6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg><b id="fileName">Escolher ou arrastar vídeo</b><small>MP4, MOV, MKV ou WebM · até 3 GB</small></label>
+<input type="file" name="file" id="file" accept=".mp4,.mov,.mkv,.webm">
+<label for="url">Ou cole um link do YouTube</label><input type="url" id="url" name="url" placeholder="https://youtu.be/…">
+<div class="row"><label>Cortes (até)<input type="number" name="n" value="3" min="1" max="10" required></label><label>Mín. (s)<input type="number" name="lo" value="20" min="5" max="180" required></label><label>Máx. (s)<input type="number" name="hi" value="50" min="5" max="180" required></label></div>
+<label for="style">Legendas</label><select id="style" name="style"><option value="green">Chill · branco com destaque verde</option><option value="off">Sem legendas adicionais</option></select>
+<label for="filtro">Palavrões</label><select id="filtro" name="filtro"><option value="mute">Silenciar e mascarar nas legendas</option><option value="mask">Mascarar só nas legendas</option><option value="off">Manter áudio e texto originais</option></select>
+<p>O filtro usa a transcrição. Confira a prévia, especialmente se o vídeo original já tiver texto na imagem.</p>
+<button id="go">Gerar cortes &nbsp; →</button><p id="msg" role="status"></p><p>Português · Vertical 9:16 · Seleção por regras locais</p>
+</form><div id="jobs"><h2>Biblioteca</h2><div id="list"></div></div></section></div></main>
+<script>
+const $=id=>document.getElementById(id), file=$('file'), form=$('form'), list=$('list')
+file.onchange=()=>{$('fileName').textContent=file.files[0]?.name||'Escolher ou arrastar vídeo';$('url').value=''}
+$('url').oninput=()=>{file.value='';$('fileName').textContent='Escolher ou arrastar vídeo'}
+$('drop').ondragover=e=>e.preventDefault()
+$('drop').ondrop=e=>{e.preventDefault();file.files=e.dataTransfer.files;file.onchange()}
+form.onsubmit=async e=>{
+ e.preventDefault();const msg=$('msg')
+ if(!file.files.length&&!$('url').value)return msg.textContent='Selecione um arquivo ou informe o link.'
+ if(+form.elements.lo.value>+form.elements.hi.value)return msg.textContent='A duração mínima excede a máxima.'
+ $('go').disabled=true;msg.textContent='Enviando para o processamento local…'
+ try{let r=await fetch('/criar',{method:'POST',body:new FormData(form)});if(!r.ok)throw Error('Confira o formato, o tamanho ou o link.');form.reset();file.onchange();msg.textContent='Adicionado à biblioteca.';refresh()}catch(err){msg.textContent=err.message}finally{$('go').disabled=false}
+}
+async function refresh(){
+ try{
+ const rows=await (await fetch('/lista')).json()
+ if(!rows.length){list.innerHTML='<div class="empty">Nenhum projeto ainda<p>Seus cortes vão aparecer aqui para revisão.</p></div>';return}
+ list.querySelector('.empty')?.remove()
+ for(const j of [...rows].reverse()){
+ let a=$(j.id)
+ if(!a){a=document.createElement('article');a.id=j.id;a.innerHTML='<div class="row"><b></b><em></em></div><p></p>';a.querySelector('b').textContent=j.nome;list.prepend(a)}
+ a.querySelector('em').textContent=j.estado
+ const stage=j.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
+ const labels={loudness:'Analisando áudio',transcribe:'Transcrevendo',render:'Renderizando',download:'Baixando',faces:'Localizando rostos',qa:'Verificando'}
+ a.querySelector('p').textContent=j.estado==='Pronto'?j.clips.length+' vídeo(s) · Pronto para revisão':stage?(labels[stage[1]]||stage[1])+' · '+Math.round(+stage[2])+'%':j.msg
+ if(j.estado!=='Pronto')continue
+ for(const name of j.clips.slice(a.querySelectorAll('video').length)){
+ let path='/'+j.id+'/'+encodeURIComponent(name),d=document.createElement('div')
+ d.innerHTML='<video controls playsinline preload="metadata"></video><div class="row"><a download>Baixar MP4</a><button>Salvar na fila</button></div><p></p>'
+ d.querySelector('video').src=d.querySelector('a').href='/video'+path
+ const copy=j.sugestoes?.[name]
+ if(copy){
+  const heading=document.createElement('h3'),description=document.createElement('p')
+  heading.textContent=copy.titulo;heading.style.marginBottom='0'
+  description.textContent=copy.texto;description.style.color='#ced1d8'
+  d.prepend(heading,description)
+ }
+ d.querySelector('button').onclick=async()=>{let r=await fetch('/fila'+path,{method:'POST'});if(r.ok){tab(2);toast('Rascunhos disponíveis na agenda.')}else toast('Falha ao salvar.')}
+ a.append(d)
+ }
+ }
+ }catch{$('msg').textContent='Servidor local indisponível.'}
+}
+refresh();setInterval(refresh,4000)
+</script><script src="/painel.js"></script></html>

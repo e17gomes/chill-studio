@@ -1,0 +1,255 @@
+.workHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.workHead button {
+  color: var(--green);
+}
+.shelf.panel {
+  padding: 18px;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-top: 85px;
+}
+.shelf h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.shelf h2 svg {
+  color: var(--green);
+  width: 21px;
+}
+.shelf .library {
+  gap: 14px;
+}
+.shelf .project {
+  padding: 0;
+}
+.projectSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.projectSearch > svg {
+  position: absolute;
+  left: 13px;
+  width: 17px;
+  color: #939ca8;
+}
+.shelf .projectSearch input {
+  padding: 11px 42px 11px 39px;
+  margin: 0;
+}
+.projectSearch input::-webkit-search-cancel-button {
+  display: none;
+}
+.projectSearch button {
+  position: absolute;
+  right: 0;
+}
+.folderList {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.folderRow {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  background: #131519;
+  border-radius: 14px;
+  border: 1px solid #30343a;
+  transition:
+    border-color 0.16s,
+    background 0.16s;
+}
+.folderRow:focus-within,
+.folderRow:hover {
+  background: #1f2327;
+  border-color: #56624f;
+}
+.folderRow button.folderOpen {
+  display: grid;
+  text-align: left;
+  grid-template-columns: 44px minmax(0, 1fr) 16px;
+  gap: 12px;
+  padding: 16px 12px;
+  min-height: 85px;
+}
+.folderIcon {display:grid;place-items:center}
+.folderIcon svg {width:42px;height:48px}
+.folderRow[data-error=true] {border-color:#cd6054;background:#261b1e}
+.folderRow {border-radius:19px}
+.folderRow button.folderOpen {padding:16px 18px;gap:16px}
+.folderText {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.folderText strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  color: #f5f7f9;
+  padding-right: 31px;
+}
+.folderText small {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-weight: 400;
+  font-size: 12px;
+}
+.folderText small span {
+  color: #ffd08a;
+}
+.folderText [data-tone='ok'] {
+  color: #b4e982;
+}
+.folderText [data-tone='erro'] {
+  color: #ff978c;
+}
+.folderRow .pin {
+  position: absolute;
+  top: 4px;
+  right: 31px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: #8a929d;
+}
+.folderRow .pin[aria-pressed='true'] {
+  color: #ffcd78;
+}
+.folderRow .pin:hover {
+  background: #34383f;
+}
+.folderRow .pin svg {
+  width: 16px;
+}
+.folderOpen > svg {
+  color: #919ba7;
+}
+.shelf button.upFolder {
+  color: #c4f397;
+  padding: 6px 0;
+}
+.storyHeading h3 {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.pathChoice {
+  display: flex;
+  gap: 6px;
+  background: #111316;
+  border-radius: 13px;
+  padding: 4px;
+}
+.pathChoice button {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  padding: 10px 5px;
+  color: #b7bec9;
+}
+.pathChoice button[aria-pressed='true'] {
+  color: #cbff8d;
+  background: #2b3724;
+  box-shadow: inset 0 0 0 1px #495b3d;
+}
+.director details.seriesPicker {
+  padding: 12px 14px;
+}
+.director .seriesPicker summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.seriesPicker summary span:first-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.seriesPicker summary span:last-child {
+  font-size: 13px;
+  flex: none;
+}
+.seriesPicker strong {
+  color: #f1f3f5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.voicesBox {
+  border-block: 1px solid #34383f;
+  padding: 14px 0;
+}
+.voicesBox summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.voicesBox label {
+  margin-top: 12px;
+}
+.cuts .formSection {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.cuts .line strong,
+.cuts .formSection {
+  font-size: 16px;
+}
+@media (min-width: 911px) {
+  .workHead button {
+    display: none;
+  }
+  .workspace,
+  .workspace.stories {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+  .shelf.panel {
+    position: sticky;
+    top: calc(var(--top) + 14px);
+    max-height: calc(100dvh - var(--top) - 32px);
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 600px) {
+  .shelf.panel {
+    padding: 13px;
+  }
+  .shelf .projectSearch input {
+    font-size: 16px;
+  }
+  .folderRow button.folderOpen {
+    grid-template-columns: 34px minmax(0, 1fr) 14px;
+    gap: 9px;
+    padding: 13px 9px;
+  }
+  .folderIcon {
+    height: 34px;
+    width: 34px;
+  }
+  .folderRow .pin {
+    right: 22px;
+  }
+  .workHead button {
+    padding: 5px;
+    font-size: 13px;
+  }
+  .pathChoice button {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,259 @@
+# Chill Studio
+
+Aplicativo para Windows que reúne **cortes de vídeo, criação de episódios e agendamento para TikTok e YouTube Shorts**. Você pode transformar um vídeo longo em clipes, organizar os resultados por projeto e preparar publicações para canais diferentes.
+
+O Studio usa React em uma janela Tauri e mantém o processamento de mídia em Python. Arquivos e projetos ficam no computador. A conexão com o Buffer só é necessária para configurar canais e enviar publicações.
+
+[Instalação](#instalação) · [Módulos](#módulos) · [Cortes](#cortes) · [Criações](#criações) · [Publicação](#publicação) · [Dados e backup](#dados-e-backup) · [Desenvolvimento](#desenvolvimento) · [Solução de problemas](#solução-de-problemas)
+
+## Instalação
+
+**Este repositório contém o código-fonte.** Os instaladores, ambientes Python, modelos, ferramentas de mídia e dados pessoais ficam fora do Git. As instruções de instalação abaixo pressupõem que você já tenha a distribuição Windows. Se clonou o repositório, consulte [Desenvolvimento](#desenvolvimento).
+
+### Se o Studio já está instalado
+
+Abra o atalho **Chill Studio** na área de trabalho ou execute **Chill Studio.exe** na pasta da aplicação. Mantenha o executável junto dos arquivos de suporte. O desktop funciona sem abrir um navegador ou iniciar um servidor local.
+
+| Ação | Resultado |
+| --- | --- |
+| Clicar no X | Oculta a janela e mantém o Studio na bandeja do Windows |
+| Escolher **Mostrar** na bandeja | Recupera a janela |
+| Escolher **Sair** na bandeja | Encerra o aplicativo |
+| Ctrl+B | Recolhe ou expande o menu em janelas largas |
+| Alt+1 a Alt+6 | Abre as seções na ordem do menu |
+
+### Instalação básica em outro computador
+
+Use Windows 10 ou 11 x64 com WebView2 e o runtime Visual C++ x64. A distribuição inclui Python. Node.js e Rust são necessários apenas para desenvolvimento.
+
+1. Copie a pasta `Distribuicao/Basico/` para o computador de destino. Mantenha juntos `Instalar.cmd`, `instalar.ps1` e `Studio.zip`.
+2. Execute **Instalar.cmd**. O instalador extrai o conteúdo para `%LOCALAPPDATA%\Programs\ChillStudio`, cria o atalho e abre o aplicativo.
+3. Entre em **Módulos** para conferir o que está disponível. Biblioteca, contas, agenda e planejamento já fazem parte do pacote básico.
+
+O instalador para se a pasta de destino já existir. Antes de atualizar uma instalação, faça um [backup](#dados-e-backup). A distribuição básica não contém contas, credenciais ou projetos pessoais.
+
+> Para instalar a versão leve, escolha `Distribuicao/Basico/`. A pasta `Instalador/` contém o pacote completo legado usado para gerar a distribuição modular.
+
+## Módulos
+
+| Componente | Recursos | Pacote compactado | Espaço extraído |
+| --- | --- | ---: | ---: |
+| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 18,7 MB | 53,7 MB |
+| Vídeo | FFmpeg e FFprobe para conversão, montagem e exportação | 186,5 MB | 444,3 MB |
+| Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,7 MB |
+| Animação e vozes | Godot, Rhubarb, Kokoro e vozes locais | 326,4 MB | 584,6 MB |
+
+Valores aproximados da distribuição Windows x64, em MB decimais. Todos os componentes juntos ocupam cerca de **1,66 GB** antes dos projetos. Reserve espaço adicional para extração, mídia original, renderizações temporárias e cópias da fila.
+
+Cortes e Animação dependem de Vídeo. Se `ffmpeg` e `ffprobe` já estiverem no `PATH` do Windows, o Studio os reutiliza.
+
+### Instalar recursos opcionais
+
+1. Abra **Módulos** e confira os itens marcados como disponíveis.
+2. Por padrão, o Studio procura a pasta `Modulos` ao lado da pasta `Basico` usada na instalação. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Origem dos módulos**.
+3. Clique em **Instalar** e confirme o espaço necessário. Comece por Vídeo se ele estiver ausente.
+
+```text
+Distribuicao/
+├── Basico/
+│   ├── Instalar.cmd
+│   ├── instalar.ps1
+│   └── Studio.zip
+└── Modulos/
+    ├── video.zip
+    ├── cortes.zip
+    └── animacao.zip
+```
+
+Também é possível informar o endereço HTTPS de uma pasta que hospede os pacotes. Não há endereço público pré-configurado. O Studio compara o SHA-256 de cada ZIP com o manifesto incluído no básico antes da extração. Use os arquivos da mesma distribuição.
+
+## Cortes
+
+Para experimentar sem publicar nada, use um vídeo local curto que você tenha autorização para editar.
+
+1. Escolha um arquivo MP4, MOV, WebM ou MKV. Também é possível fornecer um link compatível do YouTube.
+2. Selecione o modo automático ou indique um intervalo manual. Para testar 30 segundos, use início `00:15` e fim `00:45`.
+3. Ajuste enquadramento, duração, legendas e tratamento de palavrões.
+4. Inicie o processamento e acompanhe o projeto na **Biblioteca**. Quando aparecer **Pronto**, abra a pasta e confira o áudio e as legendas.
+5. Use **Baixar MP4** para exportar uma cópia em Downloads ou **Salvar na fila** para preparar os rascunhos.
+
+| Opção | Comportamento |
+| --- | --- |
+| Automático | Solicita de 1 a 10 cortes com duração de 5 a 180 segundos. A quantidade final depende dos trechos encontrados. |
+| Manual | Renderiza um intervalo de 2 a 180 segundos. Aceita segundos, `mm:ss` ou `hh:mm:ss`. |
+| Transcrição | O Clipsmith usa o Whisper base local em português. A seleção automática de trechos usa heurísticas. |
+| Entrada | O transporte local aceita arquivos de até 3 GiB. O limite de publicação é menor. |
+
+A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube dependem da conexão e da disponibilidade do vídeo.
+
+## Criações
+
+| Fluxo | Quando usar | Como funciona |
+| --- | --- | --- |
+| Diretor | Planejar séries e montar episódios com clipes | Defina ideia, elenco e continuidade. Escreva ou importe o roteiro, revise as cenas, vincule os MP4 e solicite a montagem. |
+| 3D local | Produzir animações e novelas com recursos locais | Escolha nicho, arte, vozes e velocidade. Escreva as falas e envie para renderização. |
+
+O formulário **3D local** aceita título de até 36 caracteres e roteiro de até 650 caracteres com no máximo 16 falas. Separe as falas por linha.
+
+O **Diretor** aceita clipes MP4 de até 120 segundos e 150 MiB cada. O atalho do Google Flow abre uma ferramenta externa. Importe os clipes gerados e vincule cada um à cena correspondente.
+
+### Opções de roteiro
+
+- **Manual** permite escrever e revisar o episódio sem configurar um provedor de texto.
+- **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](diretor.py). Disponibilidade e cotas dependem do provedor.
+- **Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
+
+Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela bandeja e abra novamente. Evite incluir informações privadas nos textos enviados a serviços externos.
+
+## Publicação
+
+### Conectar canais
+
+1. Vincule TikTok e YouTube no [painel de canais do Buffer](https://account.buffer.com/channels).
+2. Gere uma chave seguindo o [guia de autenticação do Buffer](https://developers.buffer.com/guides/authentication.html).
+3. Abra **Contas**, informe a chave e atualize os canais.
+4. Associe cada combinação de nicho e rede ao canal correto. Confira os destinos de Chill Entretenimento, Clube dos blocos e Novela de frutas antes do primeiro envio.
+
+### Do rascunho ao agendamento
+
+**Salvar na fila** cria uma cópia do MP4 e rascunhos separados para YouTube e TikTok. Essa etapa ainda não envia o vídeo ao Buffer.
+
+Na **Agenda**, revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
+
+| Regra do Studio | Limite |
+| --- | --- |
+| Mídia para envio | MP4 de até 100 MB |
+| Título | 1 a 100 caracteres |
+| Texto | Até 2.000 caracteres |
+| Horário | Mais de 2 minutos no futuro, em horário de Brasília, UTC−3 |
+
+**Confirmar o agendamento envia a mídia ao Buffer naquele momento.** Após o aceite, o Buffer executa a publicação no horário escolhido. Você pode fechar o Studio. Confira o resultado final no painel do Buffer.
+
+| Estado | Próxima ação |
+| --- | --- |
+| Rascunho | Revise e edite o conteúdo. |
+| Enviando | Aguarde a resposta e evite repetir o envio. |
+| Agendado | O Buffer aceitou o agendamento. Confira lá para alterar ou cancelar. |
+| Conferir | A resposta foi inconclusiva. Verifique a fila no Buffer antes de tentar novamente. |
+| Falha | Revise a mídia, a configuração e os limites da conta antes de repetir. |
+
+### Publicador por linha de comando
+
+O [publicador independente](publicar.py) usa `contas.json`, `BUFFER_API_KEY` e arquivos em `fila/`. Ele tem configuração própria. Use [exemplo.json](exemplo.json) como referência de formato. Para simular, execute o comando abaixo na raiz do projeto.
+
+```powershell
+.\.venv\Scripts\python.exe publicar.py
+```
+
+A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a simulação, o campo `aprovado`, os canais e horários antes de usá-la. Evite executar dois publicadores sobre a mesma fila simultaneamente.
+
+## Dados e backup
+
+A Biblioteca separa **Todos**, **Cortes** e **Criações**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente.
+
+- Excluir um vídeo move o MP4 e a legenda associada para a lixeira. Excluir um projeto move a pasta inteira, incluindo a cópia local da fonte quando houver.
+- Excluir um rascunho afeta aquele destino. Outra cópia da mídia pode continuar na fila ou na biblioteca.
+- Se o vídeo e o projeto foram excluídos separadamente, restaure primeiro o projeto.
+- **Apagar de vez** é irreversível. A exclusão local não cancela publicações no Buffer.
+
+| Caminho relativo ao aplicativo | Conteúdo |
+| --- | --- |
+| `projetos/` | Fontes locais, configurações, estado, logs e resultados em `saida/clips/` |
+| `direcao/` | Séries, roteiros e mídia vinculada ao diretor |
+| `fila/` e `fila.db` | Cópias para envio, rascunhos e controle de duplicidade por canal e hash |
+| `lixeira/` | Itens recuperáveis e metadados de restauração |
+| `studio.sqlite3` | Catálogo de projetos e documentos sincronizados com os arquivos locais |
+| `canais.json` e `contas.json` | Mapeamentos da interface e configuração do publicador independente |
+| `buffer.dpapi` | Chave local do Buffer protegida pelo Windows para o perfil de origem |
+
+Para fazer backup, aguarde os trabalhos terminarem, escolha **Sair** na bandeja e copie os diretórios e arquivos da tabela para um local protegido. Preserve os JSONs junto com os bancos. Em outro perfil do Windows, prepare-se para reconectar a conta do Buffer. Favoritos e preferências visuais usam o armazenamento local do WebView2.
+
+Não publique chaves, bancos, mídias pessoais, configurações de contas ou logs com informações privadas no repositório.
+
+## Desenvolvimento
+
+### Arquitetura
+
+```text
+React + TypeScript no WebView2
+          │ invoke("studio")
+          ▼
+Tauri 2 / Rust ── janela, bandeja, notificações e acesso à mídia
+          │ mensagens JSON por stdin/stdout
+          ▼
+desktop_worker.py ── rotas Flask executadas no próprio processo
+          ├── biblioteca, agenda, diretor, módulos e lixeira
+          ├── arquivos locais e SQLite
+          └── processos de vídeo, transcrição, animação e voz
+```
+
+O motor Python inicia sob demanda. A cada 15 segundos o desktop verifica se passaram pelo menos 90 segundos sem chamadas. Quando não há trabalho ou transferência pendente, encerra o motor e o reinicia no próximo acesso. O desktop não depende de Vite ou de um servidor HTTP em execução.
+
+| Código | Responsabilidade |
+| --- | --- |
+| [frontend/src](frontend/src/) | React, TanStack Router e Query, React Hook Form, Zod, Tailwind e componentes shadcn/ui |
+| [frontend/src-tauri/src](frontend/src-tauri/src/) | Janela, integração com Windows e comunicação com o motor |
+| [desktop_worker.py](desktop_worker.py) e [studio_modules.py](studio_modules.py) | Transporte, transferências e instalação dos pacotes |
+| [studio.py](studio.py), [ajustes.py](ajustes.py) e [clipsmith](clipsmith/) | Projetos, parâmetros e execução dos cortes |
+| [diretor.py](diretor.py), [palco.py](palco.py) e [motor](motor/) | Planejamento, montagem, animação e vozes |
+| [agenda.py](agenda.py), [catalog.py](catalog.py) e [lixeira.py](lixeira.py) | Publicações, persistência e recuperação |
+
+### Compilar no Windows
+
+Abra o PowerShell na raiz do projeto. Use Node.js com npm, Rust para Windows MSVC, ferramentas de compilação Visual C++ e Windows SDK. Os comandos de Python pressupõem que o ambiente local `.venv` já esteja preparado.
+
+```powershell
+Push-Location frontend
+npm.cmd ci
+npm.cmd run check
+Pop-Location
+.\build-desktop.ps1 -RebuildWeb -BuildOnly
+```
+
+O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `-BuildOnly` mantém o aplicativo instalado intacto. A saída é `frontend/src-tauri/target/release/chill-studio.exe`. Para atualizar a cópia na raiz, encerre o Studio, preserve o executável anterior e rode o script sem `-BuildOnly`.
+
+### Verificação
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest test_transport test_lixeira test_diretor
+.\.venv\Scripts\python.exe test_dialog_ui.py
+```
+
+O teste de diálogos usa Chrome e Playwright com dados simulados. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
+
+```powershell
+$teste = Start-Process -FilePath ".\Chill Studio.exe" -ArgumentList "--self-test" -Wait -PassThru
+$teste.ExitCode
+```
+
+O código de saída esperado é `0`. O autoteste não publica vídeos.
+
+### Gerar a distribuição modular
+
+O fluxo atual usa `Instalador/Studio.zip` como fonte dos componentes do pacote completo. Com esse arquivo disponível e o executável de produção compilado, execute os comandos na ordem abaixo.
+
+```powershell
+.\.venv\Scripts\python.exe split_runtime.py
+.\.venv\Scripts\python.exe package_basic.py
+.\.venv\Scripts\python.exe verify_basic.py
+```
+
+O primeiro script separa os módulos e gera o manifesto de integridade. O segundo empacota a aplicação básica. O terceiro testa a extração e as rotas em uma pasta temporária. Para instalar os três módulos no ambiente de teste e verificar as dependências, execute `verify_basic.py --full` com o mesmo Python.
+
+## Solução de problemas
+
+| Sintoma | Verificação |
+| --- | --- |
+| A janela desapareceu ao clicar no X | Abra o ícone da bandeja e escolha **Mostrar**. |
+| O Studio não abre | Confira WebView2, o runtime Visual C++ e a presença de `.venv/Scripts/python.exe` e `desktop_worker.py` na instalação. |
+| Pacote incompatível ou incompleto | Confira a origem, o nome do ZIP e se os arquivos pertencem à mesma distribuição. |
+| FFmpeg não aparece | Execute `Get-Command ffmpeg, ffprobe` no PowerShell. Reinicie o Studio após alterar o PATH ou instale Vídeo. |
+| YouTube retornou HTTP 403 | O download foi recusado. Verifique a disponibilidade do vídeo ou use uma cópia local autorizada. |
+| Projeto em Erro ou Sem cortes | Consulte `projetos/<id>/log` e `projetos/<id>/erro`, quando houver. Teste um intervalo manual curto. |
+| O canal não aparece na Agenda | Atualize os canais em Contas, confira a chave e revise o vínculo entre nicho e rede. |
+| O envio ficou em Conferir | Consulte primeiro o Buffer. Preserve `fila.db` para evitar envio duplicado. |
+| O disco continua cheio após excluir vídeos | Revise Lixeira, cópias na fila e exportações em Downloads. Confira também os instaladores e artefatos de compilação. |
+
+## Créditos
+
+O diretório `clipsmith/` inclui uma cópia adaptada dos scripts do [Clipsmith de Mocdew e colaboradores](https://github.com/Mocdew/ai-clipper), baseada na revisão `8aa812e394ca186fd419e68d9a491aca15546577`. Consulte a [licença MIT original](clipsmith/LICENSE). Os modelos e binários externos têm termos de distribuição próprios.

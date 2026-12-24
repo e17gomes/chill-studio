@@ -1,0 +1,205 @@
+.scheduleField {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: var(--suave);
+  font-size: 13px;
+}
+.agenda button.scheduleTrigger {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid #36393e;
+  color: #f4f5f7;
+  background: #121417;
+  border-radius: 10px;
+  padding: 0 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.scheduleTrigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scheduleTrigger svg:first-child {
+  color: #bcff68;
+}
+.scheduleTrigger svg:last-child {
+  margin-left: auto;
+  color: #abb2bd;
+}
+.agenda button.scheduleTrigger:hover:not(:disabled),
+.agenda button.scheduleTrigger[data-state='open'] {
+  border-color: #9fcf6c;
+  background: #1b2019;
+}
+.schedulePanel[data-slot] {
+  width: min(330px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 13px;
+  background: #1b1e23;
+  color: #f5f6f8;
+  border: 1px solid #393f46;
+  border-radius: 17px;
+  box-shadow: 0 16px 50px #0009;
+  scrollbar-width: thin;
+}
+.schedulePanel button {
+  cursor: pointer;
+}
+.schedulePanel [data-slot='tabs-list'] {
+  background: #101215;
+  border-radius: 10px;
+  height: 40px;
+  padding: 4px;
+}
+.schedulePanel [data-slot='tabs-trigger'][data-state='active'] {
+  background: #30353a;
+  color: #bcff68;
+}
+.schedulePanel .rdp-root {
+  margin: 0 auto;
+  padding: 6px 0 12px;
+  --cell-size: min(38px, calc((100vw - 66px) / 7));
+}
+.schedulePanel .rdp-caption_label {
+  text-transform: capitalize;
+}
+.schedulePanel .rdp-week {
+  margin-top: 3px;
+}
+.schedulePanel .rdp-nav button {
+  padding: 0;
+}
+.schedulePanel .rdp-day button {
+  height: var(--cell-size);
+  border-radius: 9px;
+}
+.schedulePanel button[data-selected-single='true'] {
+  color: #162309;
+  background: #bcff68;
+}
+.schedulePanel .clockFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid #383b43;
+}
+.clockFooter button {
+  height: 38px;
+  border-radius: 9px;
+}
+.clockFooter button:last-child {
+  min-width: 104px;
+}
+.schedulePanel p,
+.schedulePanel small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b6bdc7;
+  margin: 7px 3px;
+}
+.schedulePanel [role='alert'] {
+  color: #ffb89d;
+}
+.slots {
+  margin: 14px 0;
+}
+.slots strong {
+  font-size: 13px;
+  display: block;
+  margin: 0 4px 6px;
+}
+.slots button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 8px;
+  background: #121417;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  height: 39px;
+  color: #c5f18c;
+}
+.slots button[aria-pressed='true'] {
+  background: #293624;
+}
+.slots button span {
+  margin-right: auto;
+  color: #e0e3e7;
+}
+.choices[data-slot] {
+  z-index: 80;
+}
+@media (max-width: 600px) {
+  .schedulePanel[data-slot] {
+    max-height: min(calc(100dvh - 90px), var(--radix-popover-content-available-height));
+  }
+}
+.dateLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 106px;
+  gap: 7px;
+}
+.timeDirect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid #36393e;
+  border-radius: 10px;
+  height: 42px;
+  background: #121417;
+  color: #c4c9d1;
+  font-variant-numeric: tabular-nums;
+}
+.timeDirect svg {
+  margin-right: 3px;
+}
+.timeDirect:focus-within {
+  border-color: #bcff68;
+  box-shadow: 0 0 0 2px #bcff681c;
+}
+.agenda .timeDirect input[type='text'] {
+  width: 28px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 500;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  height: 36px;
+  color: #f4f5f7;
+  caret-color: #bcff68;
+}
+.timeDirect input::selection {
+  background: #465d30;
+  color: white;
+}
+.scheduleField small[role='alert'] {
+  color: #ffb89d;
+}
+.agenda button.scheduleTrigger {
+  padding: 0 9px;
+  gap: 6px;
+}
+.scheduleField {
+  container-type: inline-size;
+}
+@container (max-width:260px) {
+  .agenda .scheduleTrigger svg:last-child {
+    display: none;
+  }
+  .agenda button.scheduleTrigger {
+    font-size: 13px;
+  }
+}
