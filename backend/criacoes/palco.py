@@ -1,7 +1,7 @@
 import json, subprocess, traceback, re
-from pathlib import Path
+from backend import ROOT
 
-base=Path(__file__).resolve().parent/'motor'
+base=ROOT/'motor'
 
 def stamp(t):
     n=round(t*100)

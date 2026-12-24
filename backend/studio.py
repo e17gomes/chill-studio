@@ -3,14 +3,15 @@ import os, sys, subprocess, json, uuid, shutil, re
 from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, request, send_file, send_from_directory, abort
 from functools import wraps
-import agenda, lixeira
-import diretor
-from ajustes import options
 from waitress import serve
-from legendas_post import copy_for
+from backend import ROOT as base
+from backend.biblioteca import lixeira
+from backend.biblioteca.catalog import Catalog
+from backend.cortes.ajustes import options
+from backend.cortes.legendas_post import copy_for
+from backend.criacoes import diretor
+from backend.publicacao import agenda
 
-base=Path(__file__).resolve().parent
-from catalog import Catalog
 store=Catalog(base)
 jobs=base/'projetos'
 jobs.mkdir(exist_ok=True)
@@ -62,7 +63,7 @@ def home():
     # Browsers with the earlier JS bundle still fetch these URLs as JSON.
     if request.path in ('/agenda','/lixeira') and (request.headers.get('Sec-Fetch-Dest')=='empty' or 'application/json' in request.headers.get('Accept','')) and 'text/html' not in request.headers.get('Accept',''):
         return app.view_functions['agenda' if request.path=='/agenda' else 'contents']()
-    return send_file(dist/'index.html' if (dist/'index.html').exists() else base/'index.html',max_age=0)
+    return send_file(dist/'index.html' if (dist/'index.html').exists() else base/'legado/index.html',max_age=0)
 
 @app.get('/assets/<path:name>')
 def asset(name):
@@ -75,7 +76,7 @@ def serialized(fn):
     return handler
 
 @app.get('/painel.js')
-def panel(): return send_file(base/'painel.js',mimetype='application/javascript')
+def panel(): return send_file(base/'legado/painel.js',mimetype='application/javascript')
 
 @app.post('/criar')
 def create():

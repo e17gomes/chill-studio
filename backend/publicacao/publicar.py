@@ -1,10 +1,9 @@
 from contextlib import closing
 import base64, hashlib, json, os, sqlite3, sys
-from pathlib import Path
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from backend import ROOT as root
 
-root = Path(__file__).resolve().parent
 def request(url, data, headers, token=None):
     headers['Authorization']='Bearer '+(token or os.environ['BUFFER_API_KEY'])
     with urlopen(Request(url,data,headers),timeout=180) as res:

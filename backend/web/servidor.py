@@ -3,7 +3,7 @@ import sys
 import threading
 
 from waitress import create_server
-from studio import app, pool
+from backend.studio import app, pool
 
 def watch_stdin(stop):
     try:

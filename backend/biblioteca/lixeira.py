@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from flask import abort, request
+from backend.biblioteca.catalog import Catalog
 
 def install(app,base,lock):
     trash=base/'lixeira'
@@ -14,7 +15,6 @@ def install(app,base,lock):
     queue=base/'fila'
     jobs=base/'projetos'
 
-    from catalog import Catalog
     store=Catalog(base)
     read=store.load
     def valid(path):

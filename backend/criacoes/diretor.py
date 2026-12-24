@@ -3,7 +3,8 @@ import json, os, re, subprocess, threading, uuid, urllib.request
 import tempfile, shutil
 from pathlib import Path
 from flask import request, abort, send_file
-from palco import captions
+from backend.biblioteca.catalog import Catalog
+from backend.criacoes.palco import captions
 
 FREE_MODELS={
     'deepseek-v4.1-flash-free':'DeepSeek V4.1 Flash Free',
@@ -100,7 +101,6 @@ def install(app,base,pool):
     media.mkdir(parents=True,exist_ok=True)
     db=root/'series.json'
     lock=threading.Lock()
-    from catalog import Catalog
     store=Catalog(base)
     def read():return store.load(db) if db.exists() else dict(version=0,series=[])
     def valid(name):

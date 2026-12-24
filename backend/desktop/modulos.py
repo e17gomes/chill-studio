@@ -1,7 +1,7 @@
 """Optional, integrity-checked runtime packs for the desktop distribution."""
 import os,sys,hashlib,json,tempfile,shutil,urllib.request,zipfile,importlib.util
 from pathlib import Path
-root=Path(__file__).resolve().parent
+from backend import ROOT as root
 packs=root/'modules.json'
 labels={
  'video':('Vídeo · FFmpeg','Conversão, montagem e exportação de vídeos.'),

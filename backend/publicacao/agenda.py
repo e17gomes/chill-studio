@@ -3,7 +3,10 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from contextlib import closing
 from flask import request, abort, send_file
-import win32crypt, publicar, palco
+import win32crypt
+from backend.biblioteca.catalog import Catalog
+from backend.criacoes import palco
+from backend.publicacao import publicar
 from motor.roles import parts
 
 tz=timezone(timedelta(hours=-3))
@@ -14,7 +17,6 @@ def install(app,base,pool,clip):
     queue=base/'fila'
     keyfile=base/'buffer.dpapi'
     config=base/'canais.json'
-    from catalog import Catalog
     store=Catalog(base)
     load,save=store.load,store.save
     def token():

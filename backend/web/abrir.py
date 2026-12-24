@@ -1,5 +1,5 @@
 import webbrowser, socket, threading
-from studio import app, serve, host
+from backend.studio import app, serve, host
 url='http://'+host+'/'
 with socket.socket() as s:
     running=s.connect_ex(('127.0.0.1',8787))==0
