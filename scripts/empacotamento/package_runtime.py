@@ -3,7 +3,7 @@ from zipfile import ZipFile,ZIP_DEFLATED
 import sys,shutil
 out=Path('Instalador')
 out.mkdir(exist_ok=True)
-shutil.copy('instalar.ps1',out)
+shutil.copy(Path(__file__).with_name('instalar.ps1'),out)
 (out/'Instalar.cmd').write_text('@echo off\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0instalar.ps1"\nif errorlevel 1 pause\n')
 with ZipFile(out/'Studio.zip','w',ZIP_DEFLATED,compresslevel=1) as z:
  def tree(src,target,skip=()):

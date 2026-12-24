@@ -1,7 +1,8 @@
 # Execute em um processo PowerShell separado para manter as variáveis de build locais.
 param([switch] $RebuildWeb,[switch] $BuildOnly)
 $ErrorActionPreference='Stop'
-Set-Location $PSScriptRoot
+$root=Split-Path $PSScriptRoot
+Set-Location $root
 if ($RebuildWeb) {
     Push-Location frontend
     try {
@@ -26,6 +27,6 @@ try {
     cargo build --release --locked -j 3
     if ($LASTEXITCODE -ne 0) {throw 'Falha na compilação do Tauri.'}
     if ($BuildOnly) {return}
-    Copy-Item -LiteralPath 'target/release/chill-studio.exe' -Destination "$PSScriptRoot\Chill Studio.exe"
+    Copy-Item -LiteralPath 'target/release/chill-studio.exe' -Destination "$root\Chill Studio.exe"
 } finally {Pop-Location}
 

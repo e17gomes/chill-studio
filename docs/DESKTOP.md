@@ -22,4 +22,4 @@ Por padrão o Studio procura a pasta Modulos ao lado da pasta Basico original. T
 
 ## Desenvolvimento
 
-Compile com build-desktop.ps1 -RebuildWeb -BuildOnly. Para gerar a distribuição modular, use split_runtime.py sobre um pacote offline completo e depois package_basic.py. O pacote offline legado em Instalador é insumo para o empacotamento. Distribua Distribuicao/Basico e ofereça os arquivos de Distribuicao/Modulos separadamente.
+Execute os comandos na raiz do repositório. Compile com scripts/build-desktop.ps1 -RebuildWeb -BuildOnly. Para gerar a distribuição modular, use scripts/empacotamento/split_runtime.py sobre um pacote offline completo e depois scripts/empacotamento/package_basic.py. O pacote offline legado em Instalador é insumo para o empacotamento. Distribua Distribuicao/Basico e ofereça os arquivos de Distribuicao/Modulos separadamente.

@@ -13,6 +13,10 @@ def group(name):
         if key in ('pythonwin','pywin32.chm','playwright','greenlet','pytest'):return None
         return 'cortes'
     return 'base'
+
+def app_files():
+    return [Path('desktop_worker.py'),*sorted(Path('backend').rglob('*.py'))]
+
 if __name__=='__main__':
     packs.mkdir(parents=True,exist_ok=True)
     with contextlib.ExitStack() as stack:

@@ -12,7 +12,7 @@ with zipfile.ZipFile(tmp,'a',zipfile.ZIP_DEFLATED) as z:
     for removed in z.filelist[-2:]:del z.NameToInfo[removed.filename]
     del z.filelist[-2:]
     z.write(exe,'Chill Studio.exe')
-    z.write('DESKTOP.md')
+    z.write('docs/DESKTOP.md','DESKTOP.md')
 with zipfile.ZipFile(tmp) as z:
     assert z.read('Chill Studio.exe')==exe.read_bytes()
     assert z.testzip() is None
