@@ -100,7 +100,7 @@ O **Diretor** aceita clipes MP4 de até 120 segundos e 150 MiB cada. O atalho do
 ### Opções de roteiro
 
 - **Manual** permite escrever e revisar o episódio sem configurar um provedor de texto.
-- **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](diretor.py). Disponibilidade e cotas dependem do provedor.
+- **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor.
 - **Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
 Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela bandeja e abra novamente. Evite incluir informações privadas nos textos enviados a serviços externos.
@@ -139,10 +139,10 @@ Na **Agenda**, revise a prévia, canal, título, descrição, hashtags, classifi
 
 ### Publicador por linha de comando
 
-O [publicador independente](publicar.py) usa `contas.json`, `BUFFER_API_KEY` e arquivos em `fila/`. Ele tem configuração própria. Use [exemplo.json](exemplo.json) como referência de formato. Para simular, execute o comando abaixo na raiz do projeto.
+O [publicador independente](backend/publicacao/publicar.py) usa `contas.json`, `BUFFER_API_KEY` e arquivos em `fila/`. Ele tem configuração própria. Use [exemplo.json](exemplos/exemplo.json) como referência de formato. Para simular, execute o comando abaixo na raiz do projeto.
 
 ```powershell
-.\.venv\Scripts\python.exe publicar.py
+.\.venv\Scripts\python.exe -m backend.publicacao.publicar
 ```
 
 A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a simulação, o campo `aprovado`, os canais e horários antes de usá-la. Evite executar dois publicadores sobre a mesma fila simultaneamente.
@@ -181,7 +181,7 @@ React + TypeScript no WebView2
 Tauri 2 / Rust ── janela, bandeja, notificações e acesso à mídia
           │ mensagens JSON por stdin/stdout
           ▼
-desktop_worker.py ── rotas Flask executadas no próprio processo
+desktop_worker.py → backend/ ── rotas Flask executadas no próprio processo
           ├── biblioteca, agenda, diretor, módulos e lixeira
           ├── arquivos locais e SQLite
           └── processos de vídeo, transcrição, animação e voz
@@ -193,10 +193,29 @@ O motor Python inicia sob demanda. A cada 15 segundos o desktop verifica se pass
 | --- | --- |
 | [frontend/src](frontend/src/) | React, TanStack Router e Query, React Hook Form, Zod, Tailwind e componentes shadcn/ui |
 | [frontend/src-tauri/src](frontend/src-tauri/src/) | Janela, integração com Windows e comunicação com o motor |
-| [desktop_worker.py](desktop_worker.py) e [studio_modules.py](studio_modules.py) | Transporte, transferências e instalação dos pacotes |
-| [studio.py](studio.py), [ajustes.py](ajustes.py) e [clipsmith](clipsmith/) | Projetos, parâmetros e execução dos cortes |
-| [diretor.py](diretor.py), [palco.py](palco.py) e [motor](motor/) | Planejamento, montagem, animação e vozes |
-| [agenda.py](agenda.py), [catalog.py](catalog.py) e [lixeira.py](lixeira.py) | Publicações, persistência e recuperação |
+| [desktop_worker.py](desktop_worker.py) | Entrada fixa que o executável inicia. Mantenha o nome e o lugar |
+| [backend/desktop](backend/desktop/) | Transporte, transferências e instalação dos pacotes |
+| [backend/studio.py](backend/studio.py), [backend/cortes](backend/cortes/) e [clipsmith](clipsmith/) | Aplicação Flask, projetos, parâmetros e execução dos cortes |
+| [backend/criacoes](backend/criacoes/) e [motor](motor/) | Planejamento, montagem, animação e vozes |
+| [backend/publicacao](backend/publicacao/) | Agenda e envio ao Buffer |
+| [backend/biblioteca](backend/biblioteca/) | Catálogo SQLite e lixeira |
+| [backend/web](backend/web/) e [legado](legado/) | Modo navegador, interface HTML e renderizador 2D anteriores ao desktop |
+| [scripts](scripts/) e [scripts/empacotamento](scripts/empacotamento/) | Compilação, medição, instalador e distribuição |
+| [tests](tests/), [docs](docs/) e [exemplos](exemplos/) | Testes, guia do desktop e formato da fila |
+
+Execute os comandos Python na raiz do repositório. Os módulos usam imports absolutos, como `from backend.publicacao import agenda`. A constante `ROOT`, em [backend/\_\_init\_\_.py](backend/__init__.py), aponta para a pasta da aplicação. Dados, `motor/`, `clipsmith/`, `.venv/` e `bin/` continuam nela.
+
+O `.gitignore` bloqueia tudo por padrão. Libere nele cada arquivo novo na raiz ou de tipo ainda não previsto.
+
+### Onde colocar cada mudança
+
+- **Telas** ficam em [frontend/src/features](frontend/src/features/). Cada pasta reúne os componentes, estilos e regras de uma funcionalidade. Por exemplo, o seletor de horário fica em `features/agenda/`.
+- **Janela e navegação** usam [app](frontend/src/app/) para os estilos globais e controles da janela. O arquivo [main.tsx](frontend/src/main.tsx) registra as rotas.
+- **Componentes compartilhados** ficam em [components](frontend/src/components/). Os componentes do shadcn/ui ficam em `components/ui/`. A comunicação com o desktop e os utilitários comuns ficam em [lib](frontend/src/lib/).
+- **Serviços Python** ficam no domínio correspondente em [backend](backend/). Resolva os caminhos de dados a partir de `backend.ROOT`. O Tauri continua chamando `desktop_worker.py` na raiz.
+- **Testes, scripts e exemplos** ficam em [tests](tests/), [scripts](scripts/) e [exemplos](exemplos/). Os arquivos de execução locais, credenciais, logs e mídias devem permanecer fora do Git.
+
+Use commits semânticos no formato `tipo(escopo): descrição`, com uma mudança lógica por commit. Exemplos incluem `fix(agenda): validar horário antes do envio` e `refactor(cortes): separar opções de legenda`.
 
 ### Compilar no Windows
 
@@ -207,7 +226,7 @@ Push-Location frontend
 npm.cmd ci
 npm.cmd run check
 Pop-Location
-.\build-desktop.ps1 -RebuildWeb -BuildOnly
+.\scripts\build-desktop.ps1 -RebuildWeb -BuildOnly
 ```
 
 O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `-BuildOnly` mantém o aplicativo instalado intacto. A saída é `frontend/src-tauri/target/release/chill-studio.exe`. Para atualizar a cópia na raiz, encerre o Studio, preserve o executável anterior e rode o script sem `-BuildOnly`.
@@ -215,11 +234,14 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest test_transport test_lixeira test_diretor
-.\.venv\Scripts\python.exe test_dialog_ui.py
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira
+.\.venv\Scripts\python.exe -m tests.test_publicar
+.\.venv\Scripts\python.exe -m tests.test_desktop
+.\.venv\Scripts\python.exe -m tests.test_diretor
+.\.venv\Scripts\python.exe -m tests.test_dialog_ui
 ```
 
-O teste de diálogos usa Chrome e Playwright com dados simulados. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
+Os testes do diretor e de diálogos usam Chrome e Playwright com dados simulados. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
 
 ```powershell
 $teste = Start-Process -FilePath ".\Chill Studio.exe" -ArgumentList "--self-test" -Wait -PassThru
@@ -233,9 +255,9 @@ O código de saída esperado é `0`. O autoteste não publica vídeos.
 O fluxo atual usa `Instalador/Studio.zip` como fonte dos componentes do pacote completo. Com esse arquivo disponível e o executável de produção compilado, execute os comandos na ordem abaixo.
 
 ```powershell
-.\.venv\Scripts\python.exe split_runtime.py
-.\.venv\Scripts\python.exe package_basic.py
-.\.venv\Scripts\python.exe verify_basic.py
+.\.venv\Scripts\python.exe scripts/empacotamento/split_runtime.py
+.\.venv\Scripts\python.exe scripts/empacotamento/package_basic.py
+.\.venv\Scripts\python.exe scripts/empacotamento/verify_basic.py
 ```
 
 O primeiro script separa os módulos e gera o manifesto de integridade. O segundo empacota a aplicação básica. O terceiro testa a extração e as rotas em uma pasta temporária. Para instalar os três módulos no ambiente de teste e verificar as dependências, execute `verify_basic.py --full` com o mesmo Python.
@@ -245,7 +267,7 @@ O primeiro script separa os módulos e gera o manifesto de integridade. O segund
 | Sintoma | Verificação |
 | --- | --- |
 | A janela desapareceu ao clicar no X | Abra o ícone da bandeja e escolha **Mostrar**. |
-| O Studio não abre | Confira WebView2, o runtime Visual C++ e a presença de `.venv/Scripts/python.exe` e `desktop_worker.py` na instalação. |
+| O Studio não abre | Confira WebView2, o runtime Visual C++ e a presença de `.venv/Scripts/python.exe`, `desktop_worker.py` e `backend/` na instalação. |
 | Pacote incompatível ou incompleto | Confira a origem, o nome do ZIP e se os arquivos pertencem à mesma distribuição. |
 | FFmpeg não aparece | Execute `Get-Command ffmpeg, ffprobe` no PowerShell. Reinicie o Studio após alterar o PATH ou instale Vídeo. |
 | YouTube retornou HTTP 403 | O download foi recusado. Verifique a disponibilidade do vídeo ou use uma cópia local autorizada. |
