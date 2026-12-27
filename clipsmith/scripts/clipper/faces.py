@@ -265,7 +265,8 @@ def collapse_short_runs(seq: list, times, min_len: float) -> list:
             seq[k] = fill
 
 
-def choose_active(samples: list[dict], clip_words: list[dict], min_shot: float = 2.0) -> dict:
+def choose_active(samples: list[dict], clip_words: list[dict], min_shot: float = 2.0,
+                  fallback: bool = True) -> dict:
     """The track to frame at each sample (clip times in samples[i]["t"], tracks from associate).
 
     Returns {"raw": per-sample choice before holding (None = no new information), "active":
@@ -278,7 +279,7 @@ def choose_active(samples: list[dict], clip_words: list[dict], min_shot: float =
             seen[d["track"]] = seen.get(d["track"], 0) + 1
     tracks = [k for k, c in seen.items() if c >= max(2, MIN_TRACK_SHARE * n)] or list(seen)
     if not tracks:
-        return {"raw": [None] * n, "active": [None] * n, "tracks": [], "mapping": {}}
+        return {"raw": [None] * n, "active": [None] * n, "tracks": [], "mapping": {}, "z": {}}
     # Mouth energy per track, measured from that face's resting level (its 20th percentile)
     # in units of its own talking range, so a face that always moves a bit isn't "talking"
     # and someone who talks most of the time still stands out from their pauses.
@@ -327,10 +328,10 @@ def choose_active(samples: list[dict], clip_words: list[dict], min_shot: float =
         else:
             best = max(visible, key=lambda k: -9.0 if np.isnan(z[k][i]) else z[k][i])
             raw.append(best if z[best][i] > 0.3 else None)
-    if all(x is None for x in raw):
+    if fallback and all(x is None for x in raw):
         raw = [biggest] * n
     return {"raw": raw, "active": collapse_short_runs(raw, times, min_shot), "tracks": tracks,
-            "mapping": mapping}
+            "mapping": mapping, "z": z}
 
 
 # ------------------------------------------------------------------ camera
@@ -569,6 +570,205 @@ def keeps_samples(video: str, groups: list, src_w: int, cfg: dict, detect) -> li
         offset += kept_seconds(g)
     out.sort(key=lambda s: s["t"])
     return out
+
+
+# --------------------------------------------------------------- interview
+INTERVIEW_VERSION = 1
+BOTH_Z = 0.6  # both mouths this far into their talking range while words are heard = talking over each other
+
+
+def assign_people(samples: list[dict]) -> list[list[float]]:
+    """Reduce the faces to the two participants: sets d["track"] to 0 (A, left) or 1 (B, right),
+    drops other faces, and returns each person's median box."""
+    associate(samples)
+    seen: dict = {}
+    for s in samples:
+        for d in s["dets"]:
+            seen.setdefault(d["track"], []).append(d["box"])
+    if not seen:
+        return []
+
+    def median(boxes):
+        return [statistics.median(b[i] for b in boxes) for i in range(4)]
+
+    def cx(box):
+        return box[0] + box[2] / 2
+
+    ordered = sorted(seen.values(), key=len, reverse=True)
+    anchors = [median(ordered[0])]
+    for boxes in ordered[1:]:
+        other = median(boxes)
+        if len(boxes) >= max(2, 0.1 * len(samples)) and abs(cx(other) - cx(anchors[0])) > anchors[0][2]:
+            anchors.append(other)
+            break
+    anchors.sort(key=cx)
+    reach = abs(cx(anchors[-1]) - cx(anchors[0])) / 2 if len(anchors) > 1 else 2 * anchors[0][2]
+    for s in samples:
+        best: dict = {}
+        for d in s["dets"]:
+            k = min(range(len(anchors)), key=lambda j: abs(cx(d["box"]) - cx(anchors[j])))
+            if abs(cx(d["box"]) - cx(anchors[k])) <= reach and \
+                    (k not in best or d["box"][2] > best[k]["box"][2]):
+                best[k] = dict(d, track=k)
+        s["dets"] = [best[k] for k in sorted(best)]
+    return anchors
+
+
+def clip_framing(framing: list | None, keeps: list) -> list[tuple[float, float, str]]:
+    """Manual choices (source seconds) moved onto the clip timeline."""
+    out, acc = [], 0.0
+    for a, b in keeps:
+        for f in framing or []:
+            s, e = max(float(f["start"]), a), min(float(f["end"]), b)
+            if e > s:
+                out.append((acc + s - a, acc + e - a, f["mode"]))
+        acc += b - a
+    return out
+
+
+def interview_plan(samples: list[dict], clip_words: list[dict], src_w: int, src_h: int, crop_w: int,
+                   dur: float, out_w: int, out_h: int, cfg: dict, framing: list | None = None) -> dict:
+    """Entrevista: stable runs of a / b / dupla / inteiro. Automatic choices are held for
+    face.min_shot_seconds; manual ones (clip seconds) are applied exactly."""
+    min_shot = float((cfg.get("face") or {}).get("min_shot_seconds", 2.0))
+    ratio = sum(1 for s in samples if s["dets"]) / len(samples) if samples else 0.0
+    anchors = assign_people(samples)
+    times = [s["t"] for s in samples]
+    auto: list = []
+    if anchors:
+        ch = choose_active(samples, clip_words, min_shot, fallback=False)
+        talking, _ = speech_at(clip_words, times)
+        for i, s in enumerate(samples):
+            z, k = ch["z"], ch["raw"][i]
+            if not s["dets"]:
+                auto.append("inteiro")
+            elif len(anchors) == 1:
+                auto.append("a")
+            elif talking[i] and len(z) == 2 and z[0][i] > BOTH_Z and z[1][i] > BOTH_Z:
+                auto.append("dupla")
+            else:
+                auto.append(None if k is None else "ab"[k])  # low confidence: keep the previous one
+        for sp in two_shot_spans(times, ch["raw"], dur):
+            for i, t in enumerate(times):
+                if sp["start"] <= t <= sp["end"] and len(samples[i]["dets"]) == 2:
+                    auto[i] = "dupla"
+        auto = collapse_short_runs(auto, times, min_shot)
+    else:
+        auto = ["inteiro"] * len(samples)
+
+    manual = framing or []
+    edges = {0.0, dur, *times, *(x for f in manual for x in f[:2])}
+    edges = sorted(x for x in edges if 0 <= x <= dur)
+    runs: list = []
+    for a, b in zip(edges, edges[1:]):
+        if b - a < 1e-3:
+            continue
+        mid = (a + b) / 2
+        mode = next((m for s, e, m in reversed(manual) if s <= mid < e and m != "auto"), None)
+        if mode is None:
+            i = max(0, sum(1 for t in times if t <= mid) - 1)
+            mode = (auto[i] if auto else None) or "inteiro"
+        if (mode == "b" and len(anchors) < 2) or (mode == "a" and not anchors) or \
+                (mode == "dupla" and (len(anchors) < 2 or out_h < out_w * 1.2)):
+            mode = "inteiro"
+        if runs and runs[-1][2] == mode:
+            runs[-1][1] = b
+        else:
+            runs.append([a, b, mode])
+
+    pieces, two, full, gaps = [], [], [], []
+    x = max(0, src_w - crop_w) / 2
+    for a, b, mode in runs:
+        inside = [s for s in samples if a <= s["t"] < b]
+
+        def boxes(k):
+            return [d["box"] for s in inside for d in s["dets"] if d["track"] == k] or [anchors[k]]
+
+        if mode in ("a", "b"):
+            bx = boxes("ab".index(mode))
+            x = max(0.0, min(src_w - crop_w, statistics.median(q[0] + q[2] / 2 for q in bx) - crop_w / 2))
+        elif mode == "dupla":
+            panels, edge = [], []
+            for k in (0, 1):
+                bx = boxes(k)
+                panel = panel_box(bx, src_w, src_h, out_w / (out_h / 2))
+                y = statistics.median(q[1] for q in bx) if k else statistics.median(q[1] + q[3] for q in bx)
+                panels.append(panel)
+                edge.append(0.5 * k + 0.5 * max(0.0, min(1.0, (y - panel[1]) / panel[3])))
+            two.append({"start": a, "end": b - 0.001, "boxes": panels})
+            gaps.append(tuple(edge))  # (bottom of the top face, top of the bottom face), share of height
+        else:
+            full.append({"start": a, "end": b - 0.001})
+        pieces.append((a, b, x, x))
+    return {"ratio": ratio, "runs": [[round(a, 3), round(b, 3), m] for a, b, m in runs],
+            "expr": crop_x_expr(pieces), "two_shot": two or None, "full": full or None, "gaps": gaps,
+            "note": "entrevista: " + ", ".join(sorted({m for _, _, m in runs}))}
+
+
+def caption_y(gaps: list, pos_y: float, line: float) -> float:
+    """Captions sit with their bottom at pos_y. With stacked faces, move them (as little as
+    possible) into the space between the two faces; `line` is the text height (share)."""
+    if not gaps:
+        return pos_y
+    lo, hi = max(g[0] for g in gaps) + line, min(g[1] for g in gaps)
+    return 0.5 + line / 2 if lo > hi else min(max(pos_y, lo), hi)
+
+
+def _haar_detector():
+    import cv2
+    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+
+    def detect(small):
+        gray = cv2.equalizeHist(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
+        side = max(24, int(small.shape[0] * 0.08))
+        found = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=6, minSize=(side, side))
+        return [{"box": [float(v) for v in f], "score": 1.0, "mouth": None} for f in found]
+
+    return detect
+
+
+def interview_clip(video: str, groups: list, clip_words: list[dict], src_w: int, src_h: int, crop_w: int,
+                   dur: float, out_w: int, out_h: int, cfg: dict, framing: list | None = None) -> dict:
+    """interview_plan from the video. YuNet when available, else Haar (frontal faces only)."""
+    try:
+        det = get_detector()
+    except Exception as e:
+        log(f"Entrevista: using the simple face detector ({str(e)[:140]}).")
+        det = _haar_detector()
+    samples = keeps_samples(video, groups, src_w, cfg, det)
+    keeps = [k for g in groups for k in g]
+    return interview_plan(samples, clip_words, src_w, src_h, crop_w, dur, out_w, out_h, cfg,
+                          clip_framing(framing, keeps))
+
+
+def main(argv: list[str]) -> None:
+    """Review preview: <folder> <start> <end> <framing json> <out.mp4>, framed like the render."""
+    from pathlib import Path
+
+    from .config import load_config
+    from .diarize import load_transcript
+    from .render import build_filter, face_crop_w, out_size
+    from .tighten import remap_words
+    from .transcribe import all_words
+    from .util import read_json, run_ffmpeg
+
+    folder, a, b, out = Path(argv[0]), float(argv[1]), float(argv[2]), argv[4]
+    cfg = load_config(folder.parent)
+    meta = read_json(folder / "meta.json")
+    src_w, src_h = int(meta.get("width") or 1920), int(meta.get("height") or 1080)
+    full_w, full_h = out_size(cfg)
+    w, h = 360, 2 * round(180 * full_h / full_w)
+    mode, plan = "blur", {}
+    if src_w / max(1, src_h) > w / h + 0.01:
+        words = remap_words(all_words(load_transcript(folder) or {}), [(a, b)])
+        plan = interview_clip(meta["video"], [[(a, b)]], words, src_w, src_h, face_crop_w(src_w, src_h, w, h),
+                              b - a, w, h, cfg, json.loads(argv[3]))
+        mode = "interview"
+    fg = build_filter(mode, src_w, src_h, cfg, 1.0, plan.get("expr"), None, 24, out_w=w, out_h=h,
+                      two_shot=plan.get("two_shot"), full=plan.get("full"))
+    run_ffmpeg(["-ss", f"{a:.3f}", "-i", meta["video"], "-t", f"{b - a:.3f}", "-filter_complex", fg,
+                "-map", "[v]", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
+                "-c:a", "aac", "-movflags", "+faststart", out], what="Preview")
 
 
 _DETECTOR: dict = {}

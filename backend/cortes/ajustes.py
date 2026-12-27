@@ -34,7 +34,7 @@ def options(form):
         'performance':'lite','whisper_threads':4,
         'filtro_pt':pick('filtro','mute','mask','off'),
         'aspect':pick('aspect','9:16','4:5','1:1'),
-        'reframe':pick('frame','face','blur','split'),
+        'reframe':pick('frame','face','blur','split','interview'),
         'zoom_punch':'auto' if toggle('zoom',False) else 'off',
         'variation':{'enabled':False},
         'tighten':{'enabled':not manual and toggle('tighten'),'max_pause':number('pause',45,20,150)/100},
@@ -50,6 +50,7 @@ def options(form):
             'karaoke':toggle('karaoke'),'uppercase':toggle('upper')},
         'video':{'encoder':'libx264','preset':'superfast','normalize_audio':toggle('normalize')},
     }
+    if toggle('revisar',False) and not manual:cfg['chill_review']=True
     if cfg['reframe']=='split':
         cfg['split']={'facecam_box':[.75 if pick('camera','left','right')=='right' else 0,0,.25,.3],
                       'facecam_share':number('share',35,25,55)/100}

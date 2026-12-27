@@ -327,7 +327,7 @@ def _snap_segments(segs, words, lo, hi, max_s, k, warnings) -> list[tuple[int, i
 
 # Fields the review page (`review` command) adds to a moment; carried through to clips.json.
 # (headline, cold_open and loop are moment fields of their own, handled below.)
-REVIEW_KEYS = ("approved", "reject_reason", "note", "keep_times", "original")
+REVIEW_KEYS = ("approved", "reject_reason", "note", "keep_times", "original", "framing")
 
 
 def _exact_moment(m: dict, s: float, e: float, words: list[dict], lo: float, hi: float, cfg: dict,
@@ -1051,6 +1051,8 @@ def parse_llm_json(text: str) -> list[dict]:
             mo["cold_open"] = list(co[0])
         if _truthy(item.get("loop")):
             mo["loop"] = True
+        if item.get("framing"):  # manual Entrevista framing from the review screen
+            mo["framing"] = item["framing"]
         out.append(mo)
     if not out:
         raise ValueError("JSON had no usable moments")
