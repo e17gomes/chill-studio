@@ -2,6 +2,8 @@
 /*
 !/.gitignore
 !/README.md
+!/AGENTS.md
+!/GLOSSARY.md
 !/Abrir Chill Studio.cmd
 !/desktop_worker.py
 # In code folders, only the expected file types are public.
@@ -20,6 +22,12 @@
 !/docs/
 /docs/*
 !/docs/*.md
+!/docs/agents/
+/docs/agents/*
+!/docs/agents/*.md
+!/docs/adr/
+/docs/adr/*
+!/docs/adr/*.md
 !/exemplos/
 /exemplos/*
 !/exemplos/exemplo.json
