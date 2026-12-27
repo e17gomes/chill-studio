@@ -187,11 +187,29 @@
   display: grid;
   gap: 18px;
 }
+.agenda .grupo {
+  display: grid;
+  grid-template-columns: 170px repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.agenda .copiar {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+.agenda .grupo > video {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
 .agenda .cartao {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1.45fr) minmax(250px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 16px 22px;
+  gap: 16px;
   min-width: 0;
   margin: 0;
   padding: 20px;
@@ -298,8 +316,36 @@
   min-width: 0;
 }
 .agenda .programacao {
-  padding-left: 20px;
-  border-left: 1px solid #36383b;
+  padding-top: 16px;
+  border-top: 1px solid #36383b;
+}
+.conferencia {
+  max-height: 85vh;
+  overflow-y: auto;
+  border-color: #343940;
+  background: #181b20;
+  color: #f2f4f7;
+}
+.conferencia ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conferencia li {
+  display: grid;
+  padding: 10px 12px;
+  border: 1px solid #343940;
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.conferencia li.problema {
+  border-color: #ff8e7c;
+}
+.conferencia em {
+  color: #ffab9d;
 }
 .agenda .quando {
   color: var(--verde);
@@ -351,31 +397,29 @@
   .agenda .lote {
     grid-template-columns: 1.5fr 1fr;
   }
-  .agenda .cartao {
-    grid-template-columns: 145px minmax(0, 1fr);
+  .agenda .grupo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .agenda .programacao {
+  .agenda .grupo > video {
     grid-column: 1 / -1;
-    grid-template-columns: 1fr 1fr;
-    align-items: end;
-    padding: 0;
-    border: 0;
+    grid-row: auto;
+    width: 170px;
+    justify-self: center;
   }
-  .agenda :is(.programacao > .linha, .acoes, .dica) {
+  .agenda .copiar {
     grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 600px) {
-  .agenda :is(.lote, .cartao, .programacao) {
+  .agenda :is(.lote, .grupo) {
     grid-template-columns: minmax(0, 1fr);
   }
   .agenda :is(.lote, .cartao) {
     padding: 16px;
   }
-  .agenda video {
+  .agenda .grupo > video {
     width: 150px;
-    justify-self: center;
   }
   .agenda .topo-acoes {
     width: 100%;

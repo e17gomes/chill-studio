@@ -13,6 +13,7 @@ import { Library } from '../library/Library'
 import Director from '../creations/Director'
 import './workspace.css'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 
 const voices = [
   { value: 'pf_dora', label: 'Dora' },
@@ -21,6 +22,7 @@ const voices = [
 ]
 const episode = z.object({
   art: z.string(),
+  cenario: z.enum(['auto', 'dia', 'floresta', 'noite', 'praia', 'cidade']),
   mode: z.string(),
   voiceN: z.string(),
   voiceA: z.string(),
@@ -32,8 +34,8 @@ const episode = z.object({
     .string()
     .trim()
     .min(1)
-    .max(650)
-    .refine((x) => x.split('\n').filter((s) => s.trim()).length <= 16, 'Use até 16 falas.'),
+    .max(10000)
+    .refine((x) => x.split('\n').filter((s) => s.trim()).length <= 100, 'Use até 100 falas.'),
 })
 async function refresh() {
   await client.invalidateQueries({ queryKey: ['projetos'] })
@@ -53,6 +55,7 @@ function Stories() {
     defaultValues: {
       nicho: 'novelas',
       art: 'voxel',
+      cenario: 'auto',
       mode: 'auto',
       voiceN: 'pm_santa',
       voiceA: 'pf_dora',
@@ -64,6 +67,17 @@ function Stories() {
   const kids = watch('nicho') === 'animacoes'
   const mode = watch('mode')
   const script = watch('script')
+  const art = watch('art')
+  const cenario = watch('cenario')
+  const previewArt = kids ? art : 'fruit'
+  const previewScene = cenario === 'auto' ? 'dia' : cenario
+  const styleNames: Record<string, string> = {
+    voxel: 'Blocos cartoon',
+    avatar: 'Avatares 3D',
+    robots: 'Robôs clássicos',
+    fruit: 'Personagens fruta',
+    cartoon2d: 'Cartoon 2D',
+  }
   const narrator =
     mode === 'narrator' ||
     (mode === 'auto' &&
@@ -118,7 +132,22 @@ function Stories() {
       className="panel editor"
       onSubmit={handleSubmit(async (j) => {
         try {
-          await api('/episodio', j)
+          const payload: typeof j & { scenePlan?: string[] } = { ...j }
+          if (j.cenario === 'auto') {
+            try {
+              const config = await api<{ gemini: boolean; opencode: Record<string, string> }>('/api/diretor')
+              const provider = config.gemini ? 'gemini' : 'opencode'
+              const model = localStorage.getItem('director.model') || Object.keys(config.opencode)[0]
+              const lines = j.script.split('\n').map((line) => line.trim()).filter(Boolean)
+                .map((line) => line.replace(/^(?:a|b|n|narrador)\s*:\s*/i, ''))
+              const result = await api<{ scenes: string[] }>('/api/diretor/cenarios', { lines, provider, model })
+              payload.scenePlan = result.scenes
+              toast.message('A IA definiu os cenários a partir das falas.')
+            } catch {
+              toast.warning('IA de cenários indisponível; usando leitura local das falas.')
+            }
+          }
+          await api('/episodio', payload)
           await refresh()
         } catch (e) {
           error(e)
@@ -145,15 +174,41 @@ function Stories() {
           )}
         />
       </label>
-      {kids ? (
-        select('art', 'Arte infantil', [
-          { value: 'voxel', label: 'Aventura · blocos cartoon' },
-          { value: 'avatar', label: 'Avatares · bonecos 3D' },
-          { value: 'robots', label: 'Robôs · clássico' },
-        ])
-      ) : (
-        <small>Frutas · personagens com figurino e cabelo</small>
-      )}
+      <div className="creationLook">
+        {kids ? <label>Estilo visual
+          <Controller control={control} name="art" render={({ field }) => <Select value={field.value} onValueChange={field.onChange}>
+            <SelectTrigger aria-label="Estilo visual"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="voxel">Aventura · blocos cartoon</SelectItem>
+              <SelectItem value="cartoon2d">Cartoon 2D</SelectItem>
+              <SelectItem value="avatar">Avatares · bonecos 3D</SelectItem>
+              <SelectItem value="robots">Robôs · clássico</SelectItem>
+            </SelectContent>
+          </Select>} />
+        </label> : <label>Estilo visual <div className="lookStatic">Frutas · personagens com figurino e cabelo</div></label>}
+        <figure className="lookPreview" aria-live="polite">
+          <img
+            src={`/previews/3d-${previewArt}-${previewScene}.webp`}
+            alt={`Prévia de ${styleNames[previewArt]} em cenário de ${previewScene}`}
+          />
+          <figcaption className="lookCaption">
+            {styleNames[previewArt] || 'Aventura infantil'} · {cenario === 'auto' ? 'cenários pela fala' : previewScene}
+          </figcaption>
+        </figure>
+      </div>
+      <label>Cenário
+        <Controller control={control} name="cenario" render={({ field }) => <Select value={field.value} onValueChange={field.onChange}>
+          <SelectTrigger aria-label="Cenário"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="auto">Automático · acompanha as falas</SelectItem>
+            <SelectItem value="dia">Dia · céu claro</SelectItem>
+            <SelectItem value="floresta">Floresta · verde</SelectItem>
+            <SelectItem value="noite">Noite · azul escuro</SelectItem>
+            <SelectItem value="praia">Praia · oceano</SelectItem>
+            <SelectItem value="cidade">Cidade · prédios</SelectItem>
+          </SelectContent>
+        </Select>} />
+      </label>
       <Button type="button" variant="secondary" onClick={sample}>
         Carregar exemplo
       </Button>
@@ -165,20 +220,20 @@ function Stories() {
         Roteiro · uma fala por linha
         <Textarea
           {...register('script')}
-          rows={5}
+          rows={12}
           placeholder={'A: Onde está o mapa?\nB: Olha atrás da porta!'}
           required
-          maxLength={650}
+          maxLength={10000}
         />
       </label>
-      {Object.keys(errors).length > 0 && <p role="alert">Confira o título e escreva de 1 a 16 falas.</p>}
+      {Object.keys(errors).length > 0 && <p role="alert">Confira o título e escreva de 1 a 100 falas.</p>}
       <small>
         {mode === 'auto'
           ? 'Use N: para narrar e A: ou B: para diálogo. Sem marcação, uma linha vira narração e várias alternam A e B.'
           : mode === 'dialogue'
             ? 'As falas alternam entre A e B. Use A: ou B: para definir a ordem.'
             : 'Uma voz lê todo o texto.'}{' '}
-        Até 16 linhas.
+        Até 100 linhas. Para descrever seus próprios personagens e lugares, use a aba Diretor.
       </small>
       <details className="voicesBox">
         <summary>Vozes e velocidade</summary>{' '}
@@ -220,7 +275,7 @@ function Stories() {
           )
         })}
       </details>{' '}
-      <small>3D local · 720 × 1280 · 24 fps · vozes em português e legendas</small>
+      <small>Render local · 720 × 1280 · 24 fps · vozes em português e legendas</small>
       <Button className="primary" disabled={isSubmitting}>
         <Clapperboard />
         Gerar episódio
@@ -242,7 +297,7 @@ export default function Studio({ stories = false }: { stories?: boolean }) {
           <Tabs className="creationModes min-w-0" defaultValue="director">
             <TabsList aria-label="Modo de criação">
               <TabsTrigger value="director">Diretor · por cenas</TabsTrigger>
-              <TabsTrigger value="local">3D local</TabsTrigger>
+              <TabsTrigger value="local">Animação local</TabsTrigger>
             </TabsList>
             <TabsContent value="director" forceMount>
               <Director />
