@@ -4,6 +4,10 @@ from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 from backend import ROOT as root
 
+# Redes do Buffer que aceitam vídeo pela API e o limite do texto (developers.buffer.com/guides/character-limits.html).
+redes=dict(tiktok=2200,youtube=5000,instagram=2200,facebook=5000,threads=500,twitter=280,linkedin=3000,
+           pinterest=500,bluesky=300,mastodon=500,substack=10000)
+
 def request(url, data, headers, token=None):
     headers['Authorization']='Bearer '+(token or os.environ['BUFFER_API_KEY'])
     with urlopen(Request(url,data,headers),timeout=180) as res:
@@ -17,19 +21,34 @@ def upload(data, org, token=None):
         'Upload-Metadata':'filename '+enc('video.mp4')+',organizationId '+enc(org)},token)
     return asset['id']
 
+def caption(job):
+    text=job['texto']
+    # Só YouTube e Pinterest têm campo de título; nas demais ele abre a legenda.
+    if job['rede'] not in ('youtube','pinterest') and not text.lstrip().startswith(job['titulo']):
+        text=(job['titulo']+'\n\n'+text).strip()
+    return text
+
+def excess(job):
+    """Caracteres acima do limite da rede, contados em UTF-16 como o Buffer faz."""
+    return max(0,len(caption(job).encode('utf-16-le'))//2-redes[job['rede']])
+
 def mutation(job, channel, asset):
     net=job['rede']
     ai=json.dumps(job['ia'])
-    caption=job['texto']
-    if net=='tiktok' and not caption.lstrip().startswith(job['titulo']):
-        caption=(job['titulo']+'\n\n'+caption).strip()
-    meta='tiktok:{isAiGenerated:'+ai+'}'
+    title=json.dumps(job['titulo'],ensure_ascii=False)
+    # Pinterest: o destino é canal/board.
+    channel,_,board=channel.partition('/')
+    meta={'tiktok':'tiktok:{isAiGenerated:'+ai+'}',
+          'instagram':'instagram:{type:reel shouldShareToFeed:true isAiGenerated:'+ai+'}',
+          'facebook':'facebook:{type:reel}',
+          'twitter':'twitter:{isAiGenerated:'+ai+'}',
+          'pinterest':'pinterest:{boardServiceId:'+json.dumps(board)+' title:'+title+'}'}.get(net,'')
     if net=='youtube':
-        meta='youtube:{type:short categoryId:"24" title:'+json.dumps(job['titulo'],ensure_ascii=False)+' madeForKids:'+json.dumps(job['infantil'])+' isAiGenerated:'+ai+'}'
+        meta='youtube:{type:short categoryId:"24" title:'+title+' madeForKids:'+json.dumps(job['infantil'])+' isAiGenerated:'+ai+'}'
     return '''mutation {createPost(input:{channelId:%s text:%s schedulingType:automatic
       mode:customScheduled dueAt:%s assets:[{video:{id:%s}}] metadata:{%s}}){
       ... on PostActionSuccess {post{id dueAt}} ... on MutationError {message}}}''' % (
-        json.dumps(channel),json.dumps(caption,ensure_ascii=False),json.dumps(job['utc']),json.dumps(asset),meta)
+        json.dumps(channel),json.dumps(caption(job),ensure_ascii=False),json.dumps(job['utc']),json.dumps(asset),meta)
 
 def run(path, live=False):
     cfg=json.loads((root/'contas.json').read_text(encoding='utf-8-sig'))
@@ -41,10 +60,11 @@ def run(path, live=False):
                 print(p.name,'aguardando aprovação')
                 continue
             net=j['rede']
-            if net not in ('youtube','tiktok') or type(j['ia'])!=bool or type(j['infantil'])!=bool:
+            if net not in redes or type(j['ia'])!=bool or type(j['infantil'])!=bool:
                 raise ValueError(p.name)
             if j['nicho']=='animacoes' and not j['infantil']:
                 raise ValueError('Confira a classificação infantil')
+            if excess(j):raise ValueError(p.name+': texto acima do limite da rede')
             ch=cfg[j['nicho']][net]
             if live and (not ch or not cfg['org']):
                 raise ValueError('Conecte a conta em contas.json')

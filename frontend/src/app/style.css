@@ -373,11 +373,33 @@ p {
 }
 .matrix {
   display: grid;
-  grid-template-columns: 1fr 1.08fr 1.08fr;
+  grid-template-columns: 1fr 2.16fr;
   align-items: center;
   gap: 20px;
   border-top: 1px solid var(--line);
   padding: 17px 22px;
+}
+.matrixNets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 16px 20px;
+}
+.networks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 22px 20px;
+}
+.networks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.networks li[data-linked='true'] {
+  border-color: #99c566;
 }
 .accounts h2 small {
   color: #c5f18c;
@@ -504,7 +526,7 @@ button.dangerIcon:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .matrix {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
   .identity {
     grid-column: 1/-1;
