@@ -90,16 +90,25 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
-| Diretor | Planejar séries e montar episódios com clipes | Defina ideia, elenco e continuidade. Escreva ou importe o roteiro, revise as cenas, vincule os MP4 e solicite a montagem. |
+| Diretor | Criar séries com personagens, lugares e cenas próprios | Descreva o elenco, escreva o roteiro, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
 | 3D local | Produzir animações e novelas com recursos locais | Escolha nicho, arte, vozes e velocidade. Escreva as falas e envie para renderização. |
 
-O formulário **3D local** aceita título de até 36 caracteres e roteiro de até 650 caracteres com no máximo 16 falas. Separe as falas por linha.
+O formulário **3D local** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
 
-O **Diretor** aceita clipes MP4 de até 120 segundos e 150 MiB cada. O atalho do Google Flow abre uma ferramenta externa. Importe os clipes gerados e vincule cada um à cena correspondente.
+O **Diretor** lê as descrições em português e monta personagens e cenários em 3D, sem IA nem serviço externo. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
+
+```text
+[Cozinha azul à noite, chuva] Mia entra correndo. Câmera aproxima.
+Mia (com medo): Tem alguém lá fora!
+[Floresta com vagalumes]
+N: Ninguém dormiu naquela noite.
+```
+
+`[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas, e a linha **Entendi** da prévia mostra o que foi lido.
 
 ### Opções de roteiro
 
-- **Manual** permite escrever e revisar o episódio sem configurar um provedor de texto.
+- **Escrever** transforma um roteiro em texto nas cenas do episódio, sem configurar um provedor.
 - **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor.
 - **Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
@@ -234,14 +243,18 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_revisao
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
 .\.venv\Scripts\python.exe -m tests.test_dialog_ui
+.\.venv\Scripts\python.exe -m tests.test_biblioteca
+.\.venv\Scripts\python.exe -m tests.test_react
+.\.venv\Scripts\python.exe -m tests.test_painel
+.\scripts\test-native.ps1
 ```
 
-Os testes do diretor e de diálogos usam Chrome e Playwright com dados simulados. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
+Os testes de interface usam Chrome e Playwright com dados simulados. `test_react` e `test_painel` renderizam um episódio real e levam alguns minutos. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
 
 ```powershell
 $teste = Start-Process -FilePath ".\Chill Studio.exe" -ArgumentList "--self-test" -Wait -PassThru
