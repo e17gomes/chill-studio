@@ -8,7 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { Clapperboard } from 'lucide-react'
-import { api, client, error } from '../../lib/api'
+import { api, client, error, starting } from '../../lib/api'
 import { Library } from '../library/Library'
 import Director from '../creations/Director'
 import './workspace.css'
@@ -37,10 +37,6 @@ const episode = z.object({
     .max(10000)
     .refine((x) => x.split('\n').filter((s) => s.trim()).length <= 100, 'Use até 100 falas.'),
 })
-async function refresh() {
-  await client.invalidateQueries({ queryKey: ['projetos'] })
-  toast.success('Projeto adicionado à biblioteca.')
-}
 function Stories() {
   const {
     register,
@@ -132,6 +128,7 @@ function Stories() {
       className="panel editor"
       onSubmit={handleSubmit(async (j) => {
         try {
+          await starting(async () => {
           const payload: typeof j & { scenePlan?: string[] } = { ...j }
           if (j.cenario === 'auto') {
             try {
@@ -148,7 +145,8 @@ function Stories() {
             }
           }
           await api('/episodio', payload)
-          await refresh()
+          await client.invalidateQueries({ queryKey: ['projetos'] })
+          })
         } catch (e) {
           error(e)
         }
@@ -276,7 +274,7 @@ function Stories() {
         })}
       </details>{' '}
       <small>Render local · 720 × 1280 · 24 fps · vozes em português e legendas</small>
-      <Button className="primary" disabled={isSubmitting}>
+      <Button disabled={isSubmitting}>
         <Clapperboard />
         Gerar episódio
       </Button>
@@ -288,9 +286,9 @@ export default function Studio({ stories = false }: { stories?: boolean }) {
     <>
       <div className="workHead">
         <h1>{stories ? 'Criar episódio' : 'Criar cortes'}</h1>
-        <button onClick={() => document.querySelector('.shelf')?.scrollIntoView({ block: 'start' })}>
+        <Button variant="ghost" onClick={() => document.querySelector('.shelf')?.scrollIntoView({ block: 'start' })}>
           Ver projetos ↓
-        </button>
+        </Button>
       </div>
       <div className={stories ? 'workspace stories' : 'workspace'}>
         {stories ? (

@@ -1,3 +1,5 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, LoaderCircle, Undo2, X } from 'lucide-react'
@@ -6,7 +8,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTit
 import { ask } from '../../components/Confirmation'
 import { Media } from '../../components/Media'
 import { native } from '../../lib/native'
-import { api, client, error, path, type Project } from '../../lib/api'
+import { api, client, error, path, starting, type Project } from '../../lib/api'
 import './editors.css'
 
 type Word = { i: number; inicio: number; fim: number; original: string; texto: string }
@@ -37,9 +39,9 @@ export function CaptionEditor({ project, name, close }: Props) {
       <AlertDialogContent className="editorModal">
         <div className="line">
           <AlertDialogTitle>Editar legendas</AlertDialogTitle>
-          <button className="secondary" aria-label="Fechar" onClick={leave}>
+          <Button variant="secondary" size="icon" aria-label="Fechar" onClick={leave}>
             <X />
-          </button>
+          </Button>
         </div>
         <AlertDialogDescription>
           Selecione uma palavra para ir ao trecho e corrija o texto. O áudio e os cortes não mudam.
@@ -122,7 +124,7 @@ function Editor({
     }
   }
   async function generate() {
-    await api('/api/legendas/' + src + '/gerar', {})
+    await starting(() => api('/api/legendas/' + src + '/gerar', {}), 'Começou! A nova versão vai aparecer na biblioteca.')
     setStarted(true)
     await client.resetQueries({ queryKey: ['legendas-estado', src] })
   }
@@ -148,7 +150,7 @@ function Editor({
       <div className="editorFields">
         <div className="editorRow captionWords">
           {data.palavras.map((w, n) => (
-            <input
+            <Input
               key={n}
               value={texts[w.i]}
               size={Math.max(3, texts[w.i].length)}
@@ -166,18 +168,18 @@ function Editor({
           ))}
         </div>
         <div className="editorRow">
-          <button className="secondary" disabled={!history.length} onClick={undo}>
+          <Button variant="secondary" disabled={!history.length} onClick={undo}>
             <Undo2 /> Desfazer
-          </button>
-          <button className="secondary" disabled={busy} onClick={() => run(async () => toast.success('Legendas salvas.'))}>
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={() => run(async () => toast.success('Legendas salvas.'))}>
             Salvar
-          </button>
-          <button className="secondary" disabled={busy} onClick={() => run(() => download('/midia/legendas/' + src))}>
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={() => run(() => download('/midia/legendas/' + src))}>
             <Download /> Exportar SRT
-          </button>
-          <button className="primary" disabled={busy || rendering || !data.fonte} onClick={() => run(generate)}>
+          </Button>
+          <Button disabled={busy || rendering || !data.fonte} onClick={() => run(generate)}>
             Gerar MP4 corrigido
-          </button>
+          </Button>
         </div>
         {!data.fonte && (
           <p role="alert">
@@ -196,12 +198,12 @@ function Editor({
         {status.estado === 'Pronto' && status.arquivo && (
           <div className="editorRow" role="status">
             Nova versão na Biblioteca: {status.arquivo}
-            <button
-              className="secondary"
+            <Button
+              variant="secondary"
               onClick={() => download('/video/' + path(project, status.arquivo!)).catch(error)}
             >
               <Download /> Baixar MP4
-            </button>
+            </Button>
           </div>
         )}
       </div>

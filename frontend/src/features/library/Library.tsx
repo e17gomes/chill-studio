@@ -1,3 +1,5 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import {ask} from '../../components/Confirmation'
 import {ProjectIcon} from './ProjectIcon'
 import {native} from '../../lib/native'
@@ -17,6 +19,7 @@ import { ReviewProject } from '../cuts/ReviewProject'
 import { ScrollArea } from '../../components/ui/scroll-area'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 
+const badges: Record<string, 'success' | 'danger' | 'warning'> = { ok: 'success', erro: 'danger', alerta: 'warning' }
 const tones: Record<string, string> = {
   Pronto: 'ok',
   'Aguardando revisão': 'alerta',
@@ -67,30 +70,30 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
         <h3>{copy?.titulo || name}</h3>
         <p>{copy?.texto}</p>
         <div className="flex flex-wrap gap-2 mt-auto">
-          <button className="primary" disabled={busy} onClick={draft}>
+          <Button disabled={busy} onClick={draft}>
             <CalendarPlus />
             Salvar na fila
-          </button>
+          </Button>
           {p.tipo === 'corte' && (
-            <button className="secondary" aria-haspopup="dialog" onClick={() => edit('legendas')}>
+            <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('legendas')}>
               <Captions />
               Editar legendas
-            </button>
+            </Button>
           )}
-          <button className="secondary" aria-haspopup="dialog" onClick={() => edit('capa')}>
+          <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('capa')}>
             <ImageIcon />
             Capa
-          </button>
-          <button
-            className="secondary"
+          </Button>
+          <Button
+            variant="secondary" size="icon"
             onClick={()=>native<string>({route:'/video/'+src,download:true}).then(name=>toast.success(name+' salvo em Downloads')).catch(error)}
             aria-label="Baixar MP4"
             title="Baixar MP4"
           >
             <Download />
-          </button>
-          <button
-            className="dangerIcon"
+          </Button>
+          <Button
+            variant="danger" size="icon"
             disabled={busy}
             title="Excluir vídeo"
             aria-label="Excluir vídeo"
@@ -102,7 +105,7 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
             }
           >
             <Trash2 />
-          </button>
+          </Button>
         </div>
       </div>
       {editor === 'legendas' && <CaptionEditor project={p} name={name} close={() => edit(undefined)} />}
@@ -120,9 +123,9 @@ function Clips({ project }: { project: Project }) {
         <Clip key={name} project={project} name={name} />
       ))}
       {project.clips.length > limit && (
-        <button className="secondary w-full mt-4" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button variant="secondary" className="w-full mt-4" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Mostrar menos' : 'Mostrar todos os ' + project.clips.length + ' vídeos'}
-        </button>
+        </Button>
       )}
     </>
   )
@@ -206,15 +209,15 @@ export function Library() {
               </div>
             )}
             {current ? (
-              <button className="upFolder" onClick={() => enter('')}>
+              <Button variant="ghost" className="upFolder" onClick={() => enter('')}>
                 <ArrowLeft />
                 Voltar aos projetos
-              </button>
+              </Button>
             ) : (
               <>
                 <div className="projectSearch">
                   <Search aria-hidden="true" />
-                  <input
+                  <Input
                     type="search"
                     aria-label="Buscar projeto ou vídeo"
                     placeholder="Buscar projeto ou vídeo"
@@ -222,9 +225,9 @@ export function Library() {
                     onChange={(ev) => find(ev.target.value)}
                   />
                   {search && (
-                    <button aria-label="Limpar busca" onClick={() => find('')}>
+                    <Button variant="ghost" size="icon" aria-label="Limpar busca" onClick={() => find('')}>
                       <X />
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {results?.length === 0 && search && <p>Nenhum projeto encontrado. Tente outro nome.</p>}
@@ -258,8 +261,8 @@ export function Library() {
                             {!finished.includes(p.estado) && <ProgressChecklist project={p} />}
                             <ChevronRight />
                           </button>
-                          <button
-                            className="pin"
+                          <Button
+                            variant="ghost" size="icon-sm" className="pin"
                             aria-label={(fav ? 'Desafixar ' : 'Fixar ') + p.nome}
                             title={fav ? 'Desafixar' : 'Fixar no topo'}
                             aria-pressed={fav}
@@ -270,7 +273,7 @@ export function Library() {
                             }}
                           >
                             <Star fill={fav ? 'currentColor' : 'none'} />
-                          </button>
+                          </Button>
                         </div>
                       )
                     })}
@@ -297,7 +300,7 @@ export function Library() {
                     <div className="min-w-0">
                       <div className="flex gap-2 items-center mb-2">
                         <FolderOpen />
-                        <Badge className="estado" data-tone={tones[p.estado]}>
+                        <Badge variant={badges[tones[p.estado]] ?? 'secondary'}>
                           {p.estado}
                         </Badge>
                         <small>
@@ -307,10 +310,10 @@ export function Library() {
                       <strong>{p.nome}</strong>
                     </div>
                     {done ? (
-                      <button
+                      <Button
                         title="Excluir projeto"
                         aria-label="Excluir projeto"
-                        className="dangerIcon"
+                        variant="danger" size="icon"
                         onClick={() =>
                           discard(
                             '/excluir/projeto/' + p.id,
@@ -321,7 +324,7 @@ export function Library() {
                         }
                       >
                         <Trash2 />
-                      </button>
+                      </Button>
                     ) : (
                       <LoaderCircle className="animate-spin" />
                     )}
@@ -396,14 +399,14 @@ export function Trash() {
             <h3>{x.nome}</h3>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="secondary" onClick={() => restore(x.id)}>
+            <Button variant="secondary" onClick={() => restore(x.id)}>
               <RotateCcw />
               Restaurar
-            </button>
-            <button className="dangerIcon" onClick={() => purge(x)}>
+            </Button>
+            <Button variant="danger" onClick={() => purge(x)}>
               <Trash2 />
               Apagar de vez
-            </button>
+            </Button>
           </div>
         </article>
       ))}

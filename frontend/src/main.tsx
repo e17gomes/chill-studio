@@ -1,3 +1,4 @@
+import { Button } from './components/ui/button'
 import Modules from './features/modules/Modules'
 import {Boxes} from 'lucide-react'
 import {Confirmation} from './components/Confirmation'
@@ -93,8 +94,8 @@ function Shell() {
           </svg>
           <strong>Chill Studio</strong>
         </div>
-        <button
-          className="collapseRail"
+        <Button
+          variant="ghost" size="icon" className="collapseRail"
           type="button"
           aria-expanded={!compact}
           aria-controls="navigation"
@@ -104,7 +105,7 @@ function Shell() {
           onClick={() => setCompact((v) => !v)}
         >
           {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </button>
+        </Button>
         <span className="sectionTitle">{page?.[1]}</span>
         <WindowControls />
       </header>

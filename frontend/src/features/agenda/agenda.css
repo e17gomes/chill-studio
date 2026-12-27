@@ -1,10 +1,10 @@
 .agenda {
-  --verde: #bcff68;
+  --verde: var(--color-primary);
   --fundo: #101113;
-  --painel: #1a1c20;
-  --campo: #121417;
-  --borda: #2f3237;
-  --suave: #b0b3bc;
+  --painel: var(--color-card);
+  --campo: var(--color-background);
+  --borda: var(--color-border);
+  --suave: var(--color-muted-foreground);
   color-scheme: dark;
   box-sizing: border-box;
   width: 100%;
@@ -58,7 +58,6 @@
   font-size: 14px;
 }
 
-/* Campos */
 .agenda label {
   display: block;
   min-width: 0;
@@ -66,38 +65,14 @@
   color: var(--suave);
   font-size: 13px;
 }
-.agenda :is(input:not([type='checkbox']), select, textarea) {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  margin: 6px 0 0;
-  padding: 10px 12px;
-  border: 1px solid #34373d;
-  border-radius: 10px;
-  background: var(--campo);
-  color: #f7f8fa;
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.45;
-}
 .agenda textarea {
   min-height: 144px;
   resize: vertical;
 }
-.agenda [aria-invalid='true'] {
-  border-color: #ff8e7c !important;
-}
 .agenda .erro {
   display: block;
   margin-top: 5px;
-  color: #ffab9d;
-}
-.agenda input[type='checkbox'] {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--verde);
+  color: var(--color-danger);
 }
 .agenda :is(.opcao, .marcar) {
   display: inline-flex;
@@ -105,36 +80,7 @@
   gap: 8px;
   cursor: pointer;
 }
-.agenda :focus-visible {
-  outline: 2px solid var(--verde);
-  outline-offset: 2px;
-}
 
-/* Botões: as cores vêm de .primary e .secondary globais */
-.agenda button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 14px;
-  cursor: pointer;
-  transition:
-    scale 0.15s ease,
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-.agenda :is(.primary, .secondary) {
-  min-height: 42px;
-  padding: 10px 14px;
-}
-.agenda button:active:not(:disabled) {
-  scale: 0.97;
-}
-.agenda button:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
 .agenda .lote {
   display: grid;
   grid-template-columns: 1.35fr 0.65fr 1fr 1fr;
@@ -175,11 +121,6 @@
 }
 .agenda .filtros .opcao {
   margin-right: auto;
-}
-.agenda .filtros select {
-  width: auto;
-  margin: 0;
-  padding: 8px 12px;
 }
 
 /* Cartões */
@@ -256,23 +197,6 @@
 .agenda .youtube .rede i {
   background: #dc2538;
 }
-.agenda .status {
-  padding: 5px 11px;
-  border-radius: 20px;
-  background: #303239;
-  color: #e2e4eb;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.agenda .sent .status {
-  background: #293421;
-  color: var(--verde);
-}
-.agenda .error .status {
-  background: #40301f;
-  color: #ffd18a;
-}
 .agenda .destino {
   min-width: 0;
   color: var(--suave);
@@ -284,20 +208,6 @@
   align-items: center;
   gap: 10px;
   margin-left: auto;
-}
-.agenda .lixeira {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--suave);
-}
-.agenda .lixeira:hover:not(:disabled) {
-  border-color: #633a37;
-  background: #35211f;
-  color: #ff9f90;
 }
 
 .agenda video {
@@ -317,14 +227,7 @@
 }
 .agenda .programacao {
   padding-top: 16px;
-  border-top: 1px solid #36383b;
-}
-.conferencia {
-  max-height: 85vh;
-  overflow-y: auto;
-  border-color: #343940;
-  background: #181b20;
-  color: #f2f4f7;
+  border-top: 1px solid var(--color-border);
 }
 .conferencia ul {
   display: grid;
@@ -336,16 +239,16 @@
 .conferencia li {
   display: grid;
   padding: 10px 12px;
-  border: 1px solid #343940;
+  border: 1px solid var(--color-border);
   border-radius: 10px;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .conferencia li.problema {
-  border-color: #ff8e7c;
+  border-color: var(--color-danger);
 }
 .conferencia em {
-  color: #ffab9d;
+  color: var(--color-danger);
 }
 .agenda .quando {
   color: var(--verde);
@@ -429,16 +332,21 @@
   .agenda .filtros .opcao {
     flex-basis: 100%;
   }
-  .agenda .filtros select {
-    flex: 1;
-  }
-  .agenda :is(input:not([type='checkbox']), select, textarea) {
-    font-size: 16px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .agenda * {
     transition: none !important;
+  }
+}
+
+.agenda .filtros [data-slot='select-trigger'] {
+  width: auto;
+  min-width: 155px;
+}
+@media (max-width: 540px) {
+  .agenda .filtros [data-slot='select-trigger'] {
+    flex: 1;
+    min-width: 130px;
   }
 }

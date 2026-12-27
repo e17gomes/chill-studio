@@ -9,6 +9,17 @@ export const client = new QueryClient({
 export function error(e: unknown) {
   toast.error(e instanceof Error ? e.message : 'Falha na operação.')
 }
+/** Avisa na hora do clique; o mesmo aviso vira confirmação, ou sai de cena para o erro aparecer. */
+export async function starting(action: () => Promise<unknown>, done = 'Começou! Acompanhe o progresso na biblioteca.') {
+  const id = toast.loading('Enviando para a fila…')
+  try {
+    await action()
+    toast.success(done, { id, duration: 6000 })
+  } catch (e) {
+    toast.dismiss(id)
+    throw e
+  }
+}
 export function update() {
   return Promise.all(
     ['agenda', 'projetos', 'lixeira'].map((key) => client.invalidateQueries({ queryKey: [key] })),

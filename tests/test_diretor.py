@@ -8,7 +8,7 @@ from waitress import create_server
 from playwright.sync_api import sync_playwright
 from backend import studio
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import diretor
+from backend.criacoes import diretor, gabarito
 
 SCRIPT='''Título: Demo
 Série: Noites da Lia
@@ -83,7 +83,7 @@ def test():
                 def shot(n):
                     if shots:p.locator('.director').screenshot(path=f'{shots}/{n}.png')
                 p.locator('.seriesPicker summary').click()
-                click('+ Série')
+                click('Nova série')
                 assert not p.get_by_text('Amora').count() and not p.get_by_text('Bento').count(),'série nova não traz elenco pronto'
                 # Roteiro em texto vira série, elenco, visual e cenas
                 p.get_by_label('Roteiro',exact=True).last.fill(SCRIPT)
@@ -116,7 +116,16 @@ def test():
                 name.fill('Luna');name.blur()
                 p.locator('[data-step=montar]').click()
                 shot('gerar')
+                # Gerar avisa no clique; se falhar, o aviso sai e o erro aparece
+                p.route('**/api/diretor/gerar',lambda r:(p.wait_for_timeout(500),r.fulfill(status=500,json=dict(error='Fila cheia.'))))
                 click('Gerar episódio')
+                p.get_by_text('Enviando para a fila…').wait_for()
+                p.get_by_text('Fila cheia.').wait_for()
+                p.get_by_text('Enviando para a fila…').wait_for(state='detached')
+                p.unroute('**/api/diretor/gerar')
+                click('Gerar episódio')
+                p.get_by_text('Começou! Acompanhe o progresso na biblioteca.').wait_for()
+                if shots:p.screenshot(path=f'{shots}/aviso.png')
                 p.get_by_role('button',name='Abrir projeto Demo').click(timeout=75000)
                 p.locator('.clip video').wait_for(timeout=75000)
                 job=next(json.loads(f.read_text(encoding='utf8')) for f in studio.jobs.glob('*/roteiro.json') if '"Demo"' in f.read_text(encoding='utf8'))
@@ -130,6 +139,35 @@ def test():
                 p.locator('.director').wait_for()
                 saved=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
                 assert len(saved)==2 and saved[1]['actors'][0]['name']=='Luna'
+                # JSON com a série inteira entra colado: ocupa a série em branco ou vira outra; JSON ruim explica e não muda nada
+                p.locator('.seriesPicker summary').click()
+                click('Importar JSON')
+                p.context.grant_permissions(['clipboard-read','clipboard-write'])
+                click('Copiar gabarito para IA')
+                p.get_by_text('Copiado.').wait_for()
+                assert p.evaluate('navigator.clipboard.readText()').replace('\r','')==gabarito.texto()
+                shot('importar')
+                whole=dict(gabarito.EXEMPLO,episodes=[dict(gabarito.EXEMPLO['episodes'][0],title=t) for t in ('Um','Dois')])
+                def send(j):
+                    p.get_by_label('Resposta JSON').fill(json.dumps(j))
+                    p.locator('.director .step').get_by_role('button',name='Importar JSON',exact=True).click()
+                send(dict(whole,episodes=[dict(title='x',scenes=[])]))
+                p.get_by_text('Confira o JSON: episódio 1, campo "scenes" está vazio.').wait_for()
+                send(whole)
+                p.get_by_text('Série importada: 2 episódios e 2 no elenco').wait_for()
+                assert p.locator('.director .scenes button').count()==4
+                click('Salvar série')
+                p.get_by_text('Salvo neste PC').wait_for()
+                saved=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
+                assert [x['name'] for x in saved]==['A Lua de Lia','Noites da Lia'] and saved[0]['style']=='2D'
+                assert [x['title'] for x in saved[0]['episodes']]==['Um','Dois']
+                p.locator('[data-step=roteiro]').click()
+                send(whole)
+                p.locator('.seriesPicker').get_by_role('combobox',name='Série').filter(has_text='3 · A Lua de Lia').wait_for()
+                p.locator('.seriesPicker').get_by_role('button',name='Excluir série',exact=True).click()
+                p.get_by_role('alertdialog').get_by_role('button',name='Excluir série',exact=True).click()
+                p.get_by_text('Noites da Lia / Demo').wait_for()
+                p.reload()
                 # Excluir: cancelar mantém; confirmar grava na hora; sem séries, volta a em branco
                 read=lambda:json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
                 def drop(what,ok=True):

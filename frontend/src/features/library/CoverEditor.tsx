@@ -1,3 +1,5 @@
+import { Button } from '../../components/ui/button'
+import { Textarea } from '../../components/ui/textarea'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, LoaderCircle, X } from 'lucide-react'
@@ -64,9 +66,9 @@ export function CoverEditor({ project, name, close }: Props) {
       <AlertDialogContent className="editorModal">
         <div className="line">
           <AlertDialogTitle>Capa · {project.sugestoes?.[current]?.titulo || current}</AlertDialogTitle>
-          <button className="secondary" aria-label="Fechar" onClick={leave}>
+          <Button variant="secondary" size="icon" aria-label="Fechar" onClick={leave}>
             <X />
-          </button>
+          </Button>
         </div>
         <AlertDialogDescription>
           O título da capa não altera o texto da postagem. O Buffer não recebe a miniatura: envie o arquivo na própria
@@ -193,19 +195,19 @@ function Form({
       <div className="editorFields">
         <Media ref={video} src={'/video/' + src} controls preload="metadata" playsInline />
         <div className="editorRow coverThumbs">
-          <button className="secondary w-auto! px-3!" onClick={() => set({ tempo: video.current?.currentTime ?? 0 })}>
+          <Button variant="secondary" onClick={() => set({ tempo: video.current?.currentTime ?? 0 })}>
             Usar quadro atual
-          </button>
+          </Button>
           {data.sugestoes.map((t, n) => (
-            <button key={n} aria-label={'Usar sugestão ' + (n + 1)} aria-pressed={cover.tempo === t} onClick={() => set({ tempo: t })}>
+            <Button variant="outline" className="thumb" key={n} aria-label={'Usar sugestão ' + (n + 1)} aria-pressed={cover.tempo === t} onClick={() => set({ tempo: t })}>
               <MediaImage src={'/midia/capas/' + src + '/quadro/' + n} alt="" />
-            </button>
+            </Button>
           ))}
           <small>Quadro em {cover.tempo.toFixed(1)} s</small>
         </div>
         <label>
           Título da capa
-          <textarea className="w-full" rows={2} maxLength={120} value={cover.titulo} onChange={(e) => set({ titulo: e.target.value })} />
+          <Textarea rows={2} maxLength={120} value={cover.titulo} onChange={(e) => set({ titulo: e.target.value })} />
         </label>
         <div className="editorRow">
           <Choice
@@ -230,22 +232,22 @@ function Form({
         {slider('posicao', 'Posição vertical (%)', 10, 90)}
         {slider('tamanho', 'Tamanho', 40, 180)}
         <div className="editorRow">
-          <button className="primary" disabled={busy || !cover.titulo.trim()} onClick={() => run(save)}>
+          <Button disabled={busy || !cover.titulo.trim()} onClick={() => run(save)}>
             {busy && <LoaderCircle className="animate-spin" />} Salvar e atualizar prévia
-          </button>
-          <button className="secondary" disabled={busy} onClick={() => run(savePreset)}>
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={() => run(savePreset)}>
             Salvar como predefinição do nicho
-          </button>
+          </Button>
           {(['png', 'jpg'] as const).map((f) => (
-            <button key={f} className="secondary" disabled={busy || !cover.titulo.trim()} onClick={() => run(() => exportAs(f))}>
+            <Button key={f} variant="secondary" disabled={busy || !cover.titulo.trim()} onClick={() => run(() => exportAs(f))}>
               <Download /> {f.toUpperCase()}
-            </button>
+            </Button>
           ))}
         </div>
         {queue.length > 0 ? (
-          <button className="secondary" disabled={busy} onClick={() => next(queue, style(cover))}>
+          <Button variant="secondary" disabled={busy} onClick={() => next(queue, style(cover))}>
             Revisar próximo ({queue.length})
-          </button>
+          </Button>
         ) : (
           project.clips.length > 1 && (
             <fieldset className="editorFields">
@@ -261,9 +263,9 @@ function Form({
                     {project.sugestoes?.[c]?.titulo || c}
                   </label>
                 ))}
-              <button className="secondary" disabled={!chosen.length || busy} onClick={() => next(chosen, style(cover))}>
+              <Button variant="secondary" disabled={!chosen.length || busy} onClick={() => next(chosen, style(cover))}>
                 Revisar um a um
-              </button>
+              </Button>
             </fieldset>
           )
         )}

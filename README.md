@@ -116,6 +116,7 @@ A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com u
 ### Opções de roteiro
 
 - **Escrever** transforma um roteiro em texto na série, no elenco e nas cenas, sem configurar um provedor.
+- **Importar** recebe um JSON com a série inteira (elenco, episódios e cenas) ou um episódio. **Copiar gabarito para IA** copia um texto com o formato, os limites e o vocabulário do Studio: cole em qualquer LLM, escreva sua ideia no topo e traga a resposta. O conteúdo sai de [gabarito.py](backend/criacoes/gabarito.py).
 - **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor.
 - **Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
@@ -257,6 +258,7 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
 node tests/test_roteiro.mjs
+node tests/test_componentes.mjs
 .\.venv\Scripts\python.exe -m tests.test_dialog_ui
 .\.venv\Scripts\python.exe -m tests.test_biblioteca
 .\.venv\Scripts\python.exe -m tests.test_react
