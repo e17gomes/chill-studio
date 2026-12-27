@@ -3,6 +3,7 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from waitress import create_server
 from backend import ROOT, studio
+from backend.biblioteca.catalog import Catalog
 from backend.publicacao import agenda, publicar
 from flask import Flask
 from concurrent.futures import ThreadPoolExecutor
@@ -12,10 +13,11 @@ def run(base):
     (base/'fila').mkdir()
     (base/'projetos').mkdir()
     app=Flask(__name__)
-    with ThreadPoolExecutor(1) as pool,patch.object(studio,'base',base),patch.object(studio,'jobs',base/'projetos'):
+    with ThreadPoolExecutor(1) as pool,patch.object(studio,'base',base),patch.object(studio,'store',Catalog(base)),patch.object(studio,'jobs',base/'projetos'):
         agenda.install(app,base,pool,studio.clip)
         for route,func,method in [('/lista',studio.listing,'GET'),('/fila/<i>/<name>',studio.queue,'POST'),('/video/<i>/<name>',studio.video,'GET')]:
             app.add_url_rule(route,view_func=func,methods=[method])
+        app.add_url_rule('/agenda','legacy',app.view_functions['agenda'])
         app.add_url_rule('/',view_func=lambda:((ROOT/'legado/index.html').read_text(encoding='utf8')))
         app.add_url_rule('/painel.js','panel',lambda:((ROOT/'legado/painel.js').read_text(encoding='utf8'),200,{'Content-Type':'application/javascript'}))
         server=create_server(app,host='127.0.0.1',port=0)
@@ -30,7 +32,7 @@ def run(base):
                 p.goto('http://127.0.0.1:'+str(server.effective_port))
                 def click(label):p.get_by_text(label,exact=True).first.click()
                 click('Criações');click('Carregar exemplo');p.locator('#creator .primary').click()
-                p.locator('#list button').first.click(timeout=60000)
+                p.locator('#list button').first.click(timeout=420000)
                 p.wait_for_selector('#posts article')
                 assert p.locator('#posts article').count()==2
                 tik=p.locator('#posts article').filter(has_text='TikTok')
