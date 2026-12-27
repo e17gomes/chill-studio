@@ -73,45 +73,42 @@ const choice = (options: { value: string }[]) =>
 export function episode(): Episode {
   return { title: '', idea: '', memory: '', scenes: [] }
 }
-export const styles = [
-  'Novela de frutas · 3D cinematográfico',
-  'Blocos cartoon · aventura',
-  'Avatares 3D · comédia',
-]
-export function series(kids = false): Series {
+/** A série nasce vazia: nome, elenco, visual e público vêm do roteiro. */
+export function series(): Series {
+  return { name: '', kind: 'animacoes', style: '', actors: [], episodes: [episode()] }
+}
+export const visual = (s: Series) => (/2d/i.test(s.style) ? '2d' : '3d')
+/** Troca só o 2D/3D e guarda o resto do estilo escrito. */
+export const restyle = (style: string, to: string) =>
+  /[23]d/i.test(style) ? style.replace(/[23]d/i, to.toUpperCase()) : (style + ' ' + to.toUpperCase()).trim()
+/** Visual e público que o texto pede; undefined quando ele não diz nada. */
+export function guess(text: string): { visual?: string; kind?: Series['kind'] } {
+  const refused = /(?<!\p{L})(?:não|nao|nem|sem|nada de)\s+(?:[^\s.,;]+\s+){0,3}?([23])\s?d\b/giu
+  const no = [...text.matchAll(refused)].at(-1)?.[1]
+  const yes = text.replace(refused, '').match(/\b([23])\s?d\b/i)?.[1]
+  // Palavras soltas só contam na abertura; no meio da história "novela" pode ser parte da trama.
+  const intro = text.slice(0, 200)
   return {
-    name: kids ? 'Clube do Vale' : 'Segredos da Vila',
-    kind: kids ? 'animacoes' : 'novelas',
-    style: styles[kids ? 1 : 0],
-    actors: kids
-      ? [
-          {
-            name: 'Lia',
-            look: 'Exploradora de tranças, jaqueta laranja e mochila lilás',
-            voice: 'Ágil e curiosa',
-          },
-          {
-            name: 'Nico',
-            look: 'Inventor de óculos redondos e macacão turquesa',
-            voice: 'Calmo e brincalhão',
-          },
-        ]
-      : [
-          {
-            name: 'Amora',
-            look: 'Cabeça de framboesa, pele rubi, cabelo verde ondulado, vestido vinho. Impulsiva, casada com Bento.',
-            voice: 'Feminina, firme, emotiva',
-          },
-          {
-            name: 'Bento',
-            look: 'Cabeça de pera, pele verde, terno azul-marinho. Reservado, marido de Amora.',
-            voice: 'Masculina, grave e contida',
-          },
-        ],
-    episodes: [episode()],
+    visual: yes ? yes + 'd' : no ? (no === '2' ? '3d' : '2d') : /desenho animado|cartoon|quadrinhos/i.test(intro) ? '2d' : undefined,
+    kind: /infantil|crian[çc]as/i.test(intro) ? 'animacoes' : /novela|dram[aá]/i.test(intro) ? 'novelas' : undefined,
   }
 }
+/** Põe alguém no elenco. Quem já tem aparência só muda se `force`. */
+export function describe(cast: Actor[], name: string, look = '', voice = '', force = false): Actor[] {
+  name = name.trim().slice(0, 40)
+  look = look.trim().slice(0, 2000)
+  const known = cast.some((a) => a.name.toLowerCase() === name.toLowerCase())
+  if (!known) return [...cast, { name, look, voice }]
+  return cast.map((a) =>
+    a.name.toLowerCase() === name.toLowerCase() && look && (force || !a.look)
+      ? { ...a, look, voice: voice || a.voice }
+      : a,
+  )
+}
 export const schema = z.object({
+  series: z.string().trim().max(60).optional().catch(undefined),
+  visual: z.enum(['2d', '3d']).optional().catch(undefined),
+  kind: z.enum(['novelas', 'animacoes']).optional().catch(undefined),
   title: z.string().trim().min(1).max(80),
   memory: z.string().max(600),
   scenes: z
@@ -140,10 +137,9 @@ export function brief(s: Series, index: number) {
   return [
     s.name,
     s.style,
-    s.kind === 'novelas'
-      ? 'Personagens adultos humanoides de corpo inteiro, cabeças de frutas, pele da cor da fruta, figurinos elaborados, luz de cinema.'
-      : 'Animação infantil original, formas em blocos, expressões cartunescas e humor visual, sem violência.',
-    'Elenco fixo. Preserve aparência, roupas e vozes. ' +
+    'Visual ' + visual(s).toUpperCase() + '. ' +
+      (s.kind === 'novelas' ? 'Novela para público adulto.' : 'Animação infantil original, sem violência.'),
+    (s.actors.length ? 'Elenco fixo. Preserve aparência, roupas e vozes. ' : 'Ainda não há elenco: crie em actors os personagens que o pedido descreve.') +
       s.actors.map((a) => a.name + ' — ' + a.look.slice(0, 500) + ' / voz ' + a.voice).join('. '),
     'Episódios anteriores: ' +
       s.episodes
@@ -168,9 +164,12 @@ export function instruction(s: Series, i: number) {
     ]
       .map(([key, list]) => key + ' é um de: ' + (list as typeof cameras).slice(1).map((o) => o.value).join(', '))
       .join('. ') +
-    '. Se a história precisar de personagens novos, inclua em actors com name, look (espécie, cores, cabelo, roupa, acessórios) e voice. ' +
+    '. Em series, o nome da série; em visual, 2d ou 3d; em kind, novelas ou animacoes (infantil), conforme o pedido. Se a história precisar de personagens novos, inclua em actors com name, look (espécie, cores, cabelo, roupa, acessórios) e voice. ' +
     'Memory resume o que aconteceu e o segredo pendente. Responda só JSON neste formato: ' +
     JSON.stringify({
+      series: 'Série',
+      visual: visual(s),
+      kind: s.kind,
       title: 'Título',
       memory: 'Resumo',
       actors: [],
@@ -180,98 +179,80 @@ export function instruction(s: Series, i: number) {
     })
   )
 }
-export function outline(s: Series, i: number): Episode {
-  const e = s.episodes[i],
-    kids = s.kind === 'animacoes',
-    a = s.actors[0].name,
-    b = s.actors[1].name
-  const prev = s.episodes[i - 1]?.memory
-  const beats = kids
-    ? [
-        [
-          a + ' abre o mapa no alto da colina. Câmera aproxima a pista. ' + a + ' pergunta',
-          'Quem desenhou essa estrela no mapa?',
-        ],
-        [
-          b + ' olha para a ponte que se desmonta. Plano aberto. ' + b + ' grita',
-          'A ponte virou um quebra-cabeça!',
-        ],
-        [
-          a + ' encaixa o bloco luminoso. A câmera segue a luz pelo rio. ' + a + ' diz',
-          'A estrela é a peça que faltava!',
-        ],
-        [
-          'A câmera revela uma porta secreta na montanha. ' + b + ' sussurra',
-          'Tem alguém batendo do outro lado.',
-        ],
-      ]
-    : [
-        [
-          a + ' encontra uma foto escondida numa gaveta. Close na expressão. ' + a + ' pergunta',
-          'O que você escondeu de mim?',
-        ],
-        [
-          b + ' evita o olhar na sala de jantar. Travelling lateral. ' + b + ' responde',
-          'Eu prometi que nunca ia contar.',
-        ],
-        [
-          a + ' vira a fotografia. Close na reação de choque. ' + a + ' diz',
-          'Mas essa é a letra da minha mãe!',
-        ],
-        [
-          'A campainha toca. ' +
-            b +
-            ' abre a porta e recua. Câmera por trás do ombro. ' +
-            b +
-            ' murmura',
-          'Você devia estar longe daqui.',
-        ],
-      ]
-  return {
-    ...e,
-    title: e.title || e.idea.slice(0, 60),
-    memory: '',
-    scenes: beats.map(([action, line], n) => ({
-      action: (n === 0 ? e.idea + '. ' + (prev ? 'Retomar: ' + prev + '. ' : '') : '') + action,
-      line,
-      seconds: 0,
-    })),
-  }
-}
+const HEADER = /^(t[íi]tulo|s[ée]rie|estilo|visual|g[êe]nero|p[úu]blico)\s*:\s*(.+)$/i
+const CAST = /^(?:elenco|personagens)\s*(?::\s*(.*))?$/i
+const ENTRY = /^[-•*\s]*([^:(]{1,40}?)\s*(?:(?::|\(|\s[—–-]\s)\s*(.+?)\)?)?$/
+/** "Lia, uma coelha branca de vestido amarelo, entra": apresentação no meio da ação. */
+const INTRO = /(\p{Lu}\p{L}+(?: \p{Lu}\p{L}+)*)(?:,| é)\s+(uma?\s[^.,;:)]+(?:,\s*(?:de|com)\s[^.,;:)]+)*)/gu
 
-/** Roteiro em texto livre: "[lugar] ação", "Nome (emoção): fala" e "N: narração". */
+/**
+ * Roteiro em texto livre: "[lugar] ação", "Nome (emoção): fala" e "N: narração".
+ * Abertura opcional: "Título:", "Série:", "Estilo: 2D" e "Personagens:" com um por linha.
+ */
 export function readScript(text: string, actors: Actor[]) {
   const scenes: Scene[] = []
-  const names = actors.map((a) => a.name)
-  const added: Actor[] = []
+  const head: { title?: string; name?: string } = {}
+  let cast = actors
+  let listing: Set<string> | null = null
   let place = ''
   let action = ''
   const push = (who: string, line: string, hint = '') => {
     scenes.push({ place, action: [action, hint && who + ' ' + hint + '.'].filter(Boolean).join(' '), who, line, seconds: 0 })
     place = action = ''
   }
+  const enlist = (row: string) => {
+    const m = row.match(ENTRY)
+    if (!m || /^(n|narrador[a]?)$/i.test(m[1]) || listing?.has(m[1].toLowerCase())) return false
+    // Sem descrição, só um nome curto conta; frase solta já é a história.
+    if (!m[2] && m[1].split(/\s+/).length > 2) return false
+    listing?.add(m[1].toLowerCase())
+    cast = describe(cast, m[1], m[2], m[2]?.match(/(?<!\p{L})voz(?!\p{L})[^,.;]*/iu)?.[0].slice(0, 500), true)
+    return true
+  }
   for (let row of text.split('\n').map((r) => r.trim())) {
+    const header = row.match(HEADER)
+    if (header) {
+      if (/^t/i.test(header[1])) head.title = header[2].slice(0, 80)
+      if (/^s/i.test(header[1])) head.name = header[2].slice(0, 60)
+      listing = null
+      continue
+    }
+    const list = row.match(CAST)
+    if (list) {
+      listing = new Set()
+      for (const one of (list[1] ?? '').split(';')) if (one.trim()) enlist(one.trim())
+      continue
+    }
     const where = row.match(/^\[([^\]]+)\]\s*(.*)$/)
+    if (listing) {
+      if (!row && !listing.size) continue
+      // Nome repetido já é fala: a lista acabou sem linha em branco.
+      if (row && !where && enlist(row)) continue
+      listing = null
+    }
     if (where) {
+      // "Animação 2D infantil" solta na abertura é pedido de estilo, não uma cena.
+      if (!scenes.length && !place && action.length <= 120 && (guess(action).visual || guess(action).kind)) action = ''
       if (place || action) push('', '')
       place = where[1].trim()
       row = where[2]
     }
     if (!row) continue
     const talk = row.match(/^([^:()[\].!?]{1,40}?)\s*(?:\(([^)]*)\))?\s*:\s*(.+)$/)
-    if (!talk || /^(c[âa]mera|plano|a[çc][ãa]o|cena)\b/i.test(row)) {
+    if (!talk || /^(c[âa]mera|plano|a[çc][ãa]o|cena)(?!\p{L})/iu.test(row)) {
+      for (const m of row.matchAll(INTRO)) cast = describe(cast, m[1], m[2])
       action = [action, row].filter(Boolean).join(' ')
       continue
     }
     const name = talk[1].trim()
-    const letter = { a: names[0], b: names[1] }[name.toLowerCase()]
-    const known = [...names, ...added.map((a) => a.name)].find((n) => n.toLowerCase() === name.toLowerCase())
+    const letter = { a: actors[0]?.name, b: actors[1]?.name }[name.toLowerCase()]
+    const known = cast.find((a) => a.name.toLowerCase() === name.toLowerCase())?.name
     if (/^(n|narrador[a]?)$/i.test(name)) push('N', talk[3])
     else {
-      if (!known && !letter) added.push({ name, look: '', voice: '' })
+      if (!known && !letter) cast = describe(cast, name)
       push(known ?? letter ?? name, talk[3], talk[2])
     }
   }
   if (place || action) push('', '')
-  return { scenes, added }
+  return { ...head, scenes, cast }
 }

@@ -90,25 +90,32 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
-| Diretor | Criar séries com personagens, lugares e cenas próprios | Descreva o elenco, escreva o roteiro, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
+| Diretor | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
 | 3D local | Produzir animações e novelas com recursos locais | Escolha nicho, arte, vozes e velocidade. Escreva as falas e envie para renderização. |
 
 O formulário **3D local** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
 
-O **Diretor** lê as descrições em português e monta personagens e cenários em 3D, sem IA nem serviço externo. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
+O **Diretor** lê as descrições em português e monta personagens e cenários em 3D ou em desenho 2D, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
 
 ```text
+Título: A lua sumiu
+Estilo: 2D infantil
+Personagens:
+Mia: gata roxa de óculos amarelos
+
 [Cozinha azul à noite, chuva] Mia entra correndo. Câmera aproxima.
 Mia (com medo): Tem alguém lá fora!
 [Floresta com vagalumes]
 N: Ninguém dormiu naquela noite.
 ```
 
+A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D" ou "3D" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
+
 `[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas, e a linha **Entendi** da prévia mostra o que foi lido.
 
 ### Opções de roteiro
 
-- **Escrever** transforma um roteiro em texto nas cenas do episódio, sem configurar um provedor.
+- **Escrever** transforma um roteiro em texto na série, no elenco e nas cenas, sem configurar um provedor.
 - **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor.
 - **Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
@@ -249,6 +256,7 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
+node tests/test_roteiro.mjs
 .\.venv\Scripts\python.exe -m tests.test_dialog_ui
 .\.venv\Scripts\python.exe -m tests.test_biblioteca
 .\.venv\Scripts\python.exe -m tests.test_react
