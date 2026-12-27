@@ -1,4 +1,5 @@
-import json, subprocess, traceback, re
+import json, subprocess, tempfile, traceback, re
+from pathlib import Path
 from backend import ROOT
 
 base=ROOT/'motor'
@@ -20,6 +21,7 @@ Style: Voz,Arial Black,55,&H00FFFFFF,&H00FFFFFF,&H00211420,&H80000000,-1,0,0,0,1
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     for line in lines:
+        if not line['line'].strip(): continue
         chunks=['']
         for word in re.sub(r'[{}\\]','',line['line']).split():
             if chunks[-1] and len(chunks[-1])+len(word)>33: chunks.append('')
@@ -33,23 +35,38 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             t=end
     return ass
 
+def godot(data,movie,frames):
+    return [next(base.glob('Godot*console.exe')),'--path',base/'palco','--write-movie',movie,
+            '--quit-after',frames,'--fixed-fps',24,'--disable-vsync','--',data]
+
+def quadro(data):
+    """JPEG de um instante do palco, com o mesmo render do episódio."""
+    with tempfile.TemporaryDirectory(prefix='chill-') as d:
+        d=Path(d)
+        (d/'palco.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+        log=subprocess.run(list(map(str,godot(d/'palco.json',d/'q.png',2))),stdin=subprocess.DEVNULL,cwd=d,capture_output=True,
+                           creationflags=0x08000000,check=True,timeout=60)
+        if b'ERROR:' in log.stdout+log.stderr: raise RuntimeError((log.stdout+log.stderr).decode('utf8','replace')[-2000:])
+        subprocess.run(['ffmpeg','-v','error','-i',str(sorted(d.glob('q*.png'))[-1]),'-vf','scale=432:-2','-q:v','3','q.jpg'],
+                       stdin=subprocess.DEVNULL,cwd=d,creationflags=0x08000000,check=True,timeout=30)
+        return (d/'q.jpg').read_bytes()
+
 def render(p):
     p=p.resolve()
     def state(s): (p/'estado').write_text(s)
     def run(cmd,log):
         subprocess.run(list(map(str,cmd)),stdin=subprocess.DEVNULL,cwd=p,stdout=log,stderr=subprocess.STDOUT,
-                       creationflags=0x08000000,check=True,timeout=1800)
+                       creationflags=0x08000000,check=True,timeout=14400) # 100 falas numa CPU ocupada passam de meia hora
     try:
         with (p/'motor.log').open('wb') as log:
             if not (p/'palco.json').exists():
                 run([base/'voz/Scripts/python.exe',base/'dialogo.py',p],log)
             data=json.loads((p/'palco.json').read_text(encoding='utf8'))
             state('Renderizando em 3D')
-            run([next(base.glob('Godot*console.exe')),'--path',base/'palco','--write-movie',p/'render.avi',
-                 '--quit-after',data['frames'],'--fixed-fps',24,'--disable-vsync','--',p/'palco.json'],log)
+            run(godot(p/'palco.json',p/'render.avi',data['frames']),log)
             if b'ERROR:' in (p/'motor.log').read_bytes(): raise RuntimeError('Falha no palco 3D. Confira motor.log')
             state('Adicionando legendas')
-            (p/'legenda.ass').write_text(captions(data['lines']),encoding='utf8')
+            (p/'legenda.ass').write_text(captions(data['lines'] if data.get('subs',True) else []),encoding='utf8')
             out=p/'saida/clips'
             out.mkdir(parents=True,exist_ok=True)
             run(['ffmpeg','-y','-v','error','-i','render.avi','-i','vozes.wav','-map','0:v:0','-map','1:a:0',

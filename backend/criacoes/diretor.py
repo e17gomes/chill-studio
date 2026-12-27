@@ -1,9 +1,10 @@
 """Local director. Media IDs are immutable, so editing never changes queued renders."""
 import json, os, re, subprocess, threading, uuid, urllib.request
-import tempfile, shutil
+import base64, tempfile, shutil, traceback
 from pathlib import Path
 from flask import request, abort, send_file
 from backend.biblioteca.catalog import Catalog
+from backend.criacoes import palco, visual
 from backend.criacoes.palco import captions
 
 FREE_MODELS={
@@ -95,6 +96,24 @@ def assemble(p,media,scenes,subs):
     finally:
         for f in p.glob('part*.mp4'): f.unlink(missing_ok=True)
 
+def montar_palco(j):
+    """Valida elenco e cenas e devolve tudo resolvido para o palco."""
+    actors,scenes=j.get('actors'),j.get('scenes')
+    if not isinstance(actors,list) or not 1<=len(actors)<=20 or not isinstance(scenes,list) or not 1<=len(scenes)<=100:abort(400)
+    def text(v,limit):return v is None or isinstance(v,str) and len(v)<=limit
+    for a in actors:
+        if not isinstance(a,dict) or not text(a.get('look'),2000) or not all(text(a.get(k),500) for k in ('name','voice')):abort(400)
+    for s in scenes:
+        if not isinstance(s,dict) or s.get('seconds') not in (None,0,4,6,8) or not isinstance(s.get('cast') or [],list):abort(400)
+        if not (text(s.get('action'),1000) and text(s.get('line'),300) and text(s.get('place'),500)):abort(400)
+        if not all(text(s.get(k),500) for k in ('who','camera','move','mood')):abort(400)
+    places,resolved=visual.resolver(actors,scenes)
+    cast=[visual.personagem(a) for a in actors]
+    for s in resolved:
+        voice=cast[s['who']] if s['who']>=0 else dict(voz='pm_santa',tom=1)
+        s.update(voz=voice['voz'],tom=voice['tom'])
+    return cast,places,resolved
+
 def install(app,base,pool):
     root=base/'direcao'
     media=root/'midia'
@@ -110,7 +129,8 @@ def install(app,base,pool):
     def director():
         with lock:
             data=read()
-            if request.method=='GET':return dict(**data,gemini=bool(os.getenv('GEMINI_API_KEY')),opencode=FREE_MODELS if OPEN_CODE else {})
+            if request.method=='GET':return dict(**data,gemini=bool(os.getenv('GEMINI_API_KEY')),opencode=FREE_MODELS if OPEN_CODE else {},
+                vocabulario=dict(lugares=list(visual.LUGARES),especies=list(visual.ESPECIES)))
             if len(request.get_data())>4000000:abort(413)
             j=request.get_json()
             if j.get('version')!=data['version']:return {'error':'Outra aba alterou o estúdio. Recarregue antes de editar.'},409
@@ -135,6 +155,82 @@ def install(app,base,pool):
             with urllib.request.urlopen(req,timeout=90) as r:
                 return dict(result=json.load(r)['candidates'][0]['content']['parts'][0]['text'])
         except Exception:return {'error':'Gemini indisponível. Confira a chave e a cota ou importe o roteiro.'},502
+
+    @app.post('/api/diretor/cenarios')
+    def classify_scenes():
+        j=request.get_json(silent=True) or {}
+        lines=j.get('lines')
+        allowed=('dia','floresta','noite','praia','cidade')
+        if not isinstance(lines,list) or not 1<=len(lines)<=100 or any(not isinstance(x,str) or len(x)>500 for x in lines):abort(400)
+        prompt=('Leia as falas de um vídeo curto em português e escolha o cenário visual de cada fala. '
+                'Responda somente JSON no formato {"scenes":[...]}, com exatamente '+str(len(lines))+' itens. '
+                'Cada item deve ser dia, floresta, noite, praia ou cidade. Inferir mudanças pelo sentido e contexto, '
+                'sem inventar lugares quando a fala não dá pista; nesses casos mantenha o cenário anterior. '
+                'Comece em dia. Falas: '+json.dumps(lines,ensure_ascii=False))
+        provider=j.get('provider','opencode')
+        if provider=='gemini' and os.getenv('GEMINI_API_KEY'):
+            payload=dict(contents=[dict(parts=[dict(text=prompt)])],generationConfig=dict(responseMimeType='application/json'))
+            req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
+                data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
+            try:
+                with urllib.request.urlopen(req,timeout=45) as r: raw=json.load(r)['candidates'][0]['content']['parts'][0]['text']
+            except Exception:return {'error':'Gemini indisponível para analisar os cenários.'},502
+        else:
+            result=opencode_script(j.get('model') or next(iter(FREE_MODELS)),prompt)
+            if isinstance(result,tuple):return result
+            raw=result['result']
+        try:
+            answer=json.loads(raw)
+            scenes=answer.get('scenes')
+            if not isinstance(scenes,list) or len(scenes)!=len(lines) or any(x not in allowed for x in scenes):raise ValueError()
+            return dict(scenes=scenes,provider=provider)
+        except (ValueError,TypeError,AttributeError):return {'error':'A IA retornou cenários fora do formato esperado.'},502
+
+    def imagem(cast,places,line):
+        try:raw=palco.quadro(dict(elenco=cast,lugares=places,quadro=line['quadro'],lines=[line]))
+        except Exception:
+            traceback.print_exc()
+            return None
+        return 'data:image/jpeg;base64,'+base64.b64encode(raw).decode()
+
+    @app.post('/api/diretor/previa')
+    def preview_scene():
+        j=request.get_json()
+        cast,places,scenes=montar_palco(j)
+        n=j.get('index')
+        if type(n) is not int or not 0<=n<len(scenes):abort(400)
+        s=scenes[n]
+        # Um instante no meio da cena, com a boca aberta de quem fala.
+        s.update(inicio=0,fim=4,start=0,end=4 if s['line'] else 0,quadro=2.1,cues=[dict(start=0,end=4,value='D')] if s['line'] else [])
+        image=imagem(cast,places,s)
+        if not image:return {'error':'O palco 3D não respondeu. Confira o módulo Animação.'},502
+        return dict(image=image,lido=visual.resumo_cena(places,s,j['actors']))
+
+    @app.post('/api/diretor/personagem')
+    def preview_actor():
+        j=request.get_json()
+        cast,_,_=montar_palco(dict(actors=[j],scenes=[{}]))
+        line=dict(lugar=0,who=-1,line='',cast=[0],camera='close',moves={'0':'acena'},moods={'0':'feliz'},inicio=0,fim=4,start=0,end=0,quadro=1.2,cues=[])
+        place=dict(nome='estudio',interior=True,ceu='8fa8d8',chao='6f86b8',luz='dia',clima=[],itens=[])
+        image=imagem(cast,[place],line)
+        if not image:return {'error':'O palco 3D não respondeu. Confira o módulo Animação.'},502
+        return dict(image=image,lido=visual.resumo_personagem(cast[0]))
+
+    @app.post('/api/diretor/gerar')
+    def animate():
+        j=request.get_json()
+        title=j.get('titulo')
+        if j.get('nicho') not in ('animacoes','novelas') or not isinstance(title,str) or not 0<len(title.strip())<=80:abort(400)
+        cast,places,scenes=montar_palco(j)
+        if any(s['line'] and not re.search(r'\w',s['line']) for s in scenes):return {'error':'Há uma fala só com sinais. Escreva palavras ou deixe em branco.'},400
+        p=base/'projetos'/uuid.uuid4().hex
+        p.mkdir()
+        script='\n'.join(s['line'] for s in scenes if s['line']) or title
+        store.save(p/'roteiro.json',dict(titulo=title,nicho=j['nicho'],script=script,subs=bool(j.get('subs')),elenco=cast,lugares=places,cenas=scenes))
+        (p/'nome').write_text(title,encoding='utf8')
+        (p/'estado').write_text('Na fila')
+        pool.submit(palco.render,p)
+        return dict(id=p.name)
 
     @app.post('/api/diretor/clipe')
     def upload():
