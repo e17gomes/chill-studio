@@ -1,9 +1,13 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Textarea } from '../../components/ui/textarea'
+import { Checkbox } from '../../components/ui/checkbox'
 import {ask} from '../../components/Confirmation'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, client, error } from '../../lib/api'
-import { CircleCheck, Circle } from 'lucide-react'
+import { api, client, error, starting } from '../../lib/api'
+import { CircleCheck, Circle, ClipboardPaste, Plus, Trash2 } from 'lucide-react'
 import { Choice } from '../../components/Choice'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import {
@@ -14,9 +18,9 @@ import {
   instruction,
   moods,
   moves,
+  readJson,
   readScript,
   restyle,
-  schema,
   series,
   visual,
   type Actor,
@@ -114,14 +118,16 @@ function Editor({ initial }: { initial: Book }) {
     setDirty(false)
     client.setQueryData(['director'], { ...initial, series: next, version: result.version })
   }
-  async function task(label: string, fn: () => Promise<void>) {
+  async function task(label: string, fn: () => Promise<void>, wait = false) {
     setBusy(label)
+    const id = wait ? toast.loading(label) : undefined
     try {
       await fn()
     } catch (err) {
       error(err)
     } finally {
       setBusy('')
+      if (wait) toast.dismiss(id)
     }
   }
   async function shoot(key: string, route: string, body: unknown) {
@@ -166,26 +172,31 @@ function Editor({ initial }: { initial: Book }) {
   }
   async function parse(text: string) {
     try {
-      const { actors = [], series: name, visual: look, kind, ...p } = schema.parse(
-        JSON.parse(
-          text
-            .trim()
-            .replace(/^```(?:json)?/i, '')
-            .replace(/```$/, ''),
-        ),
-      )
+      const { all: whole, name, visual: look, kind, actors, episodes } = readJson(text)
+      if (whole) {
+        if (actors.length > 20) throw new Error('Use até 20 personagens por série.')
+        const made: Series = { ...series(), name, style: look?.toUpperCase() ?? '', kind: kind ?? 'animacoes', actors, episodes }
+        // Série inteira nunca sobrescreve outra; só ocupa o lugar da atual se ela ainda está em branco.
+        const blankNow = !s.name && !s.actors.length && s.episodes.every((v) => !v.scenes.length && !v.script && !v.idea)
+        edit(blankNow ? all.map((v, i) => (i === index ? made : v)) : [...all, made], blankNow ? index : all.length, 0)
+        toast.message(`Série importada: ${episodes.length} episódio${episodes.length > 1 ? 's' : ''} e ${actors.length} no elenco. Confira e salve.`)
+        reset()
+        go('cenas')
+        return
+      }
+      const [{ title, memory, scenes }] = episodes
       // O pedido escrito vale mais que a escolha da IA, e ela só decide pela série que ainda está vazia.
       const asked = guess(e.idea)
       const empty = !s.actors.length
       const style = asked.visual ?? (empty && !s.style ? look : undefined)
-      await replace(p, {
-        name: s.name || name || '',
+      await replace({ title, memory, scenes }, {
+        name: s.name || name,
         kind: asked.kind ?? (empty && kind ? kind : s.kind),
         style: style ? restyle(s.style, style) : s.style,
         actors: actors.reduce((cast, a) => describe(cast, a.name, a.look, a.voice), s.actors).slice(0, 20),
       })
-    } catch {
-      toast.error('Confira o JSON. Use title, memory e scenes com action e line.')
+    } catch (err) {
+      error(err)
     }
   }
   function add() {
@@ -230,12 +241,12 @@ function Editor({ initial }: { initial: Book }) {
         <small role="status" data-dirty={dirty || !!busy}>
           {busy || (dirty ? 'Alterações pendentes' : version ? 'Salvo neste PC' : 'Nova série')}
         </small>
-        <button
-          className={dirty ? 'primary' : 'secondary'}
+        <Button
+          variant={dirty ? 'default' : 'secondary'}
           onClick={() => task('Salvando…', () => save())}
         >
           Salvar série
-        </button>
+        </Button>
       </div>
       <details className="seriesPicker">
         <summary>
@@ -265,10 +276,22 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
             <div className="new">
-              <button onClick={add}>+ Série</button>
-              <button className="danger" onClick={dropSeries}>
-                Excluir série
-              </button>
+              <Button variant="secondary" size="icon" aria-label="Nova série" title="Nova série" onClick={add}>
+                <Plus aria-hidden="true" />
+              </Button>
+              <Button variant="secondary" size="icon"
+                aria-label="Importar JSON"
+                title="Importar JSON"
+                onClick={() => {
+                  setMethod('import')
+                  go('roteiro')
+                }}
+              >
+                <ClipboardPaste aria-hidden="true" />
+              </Button>
+              <Button variant="danger" size="icon" aria-label="Excluir série" title="Excluir série" onClick={dropSeries}>
+                <Trash2 aria-hidden="true" />
+              </Button>
             </div>
           </div>
           <div>
@@ -288,18 +311,20 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
             <div className="new">
-              <button
+              <Button variant="secondary" size="icon"
+                aria-label="Novo episódio"
+                title="Novo episódio"
                 onClick={() => {
                   change({ episodes: [...s.episodes, episode()] }, s.episodes.length)
                   reset()
                   setStep('roteiro')
                 }}
               >
-                + Episódio
-              </button>
-              <button className="danger" onClick={dropEpisode}>
-                Excluir episódio
-              </button>
+                <Plus aria-hidden="true" />
+              </Button>
+              <Button variant="danger" size="icon" aria-label="Excluir episódio" title="Excluir episódio" onClick={dropEpisode}>
+                <Trash2 aria-hidden="true" />
+              </Button>
             </div>
           </div>
         </div>
@@ -326,7 +351,7 @@ function Editor({ initial }: { initial: Book }) {
           <h3>Identidade e elenco · {s.actors.length} personagens</h3>
           <label>
             Nome da série
-            <input value={s.name} maxLength={60} onChange={(ev) => change({ name: ev.target.value })} />
+            <Input value={s.name} maxLength={60} onChange={(ev) => change({ name: ev.target.value })} />
           </label>
           {!s.actors.length && (
             <p className="empty">Ninguém ainda. O elenco sai do roteiro, ou adicione um personagem aqui.</p>
@@ -336,7 +361,7 @@ function Editor({ initial }: { initial: Book }) {
               <summary>{a.name || 'Personagem ' + (i + 1)}</summary>
               <label>
                 Personagem
-                <input
+                <Input
                   key={a.name}
                   defaultValue={a.name}
                   maxLength={40}
@@ -349,7 +374,7 @@ function Editor({ initial }: { initial: Book }) {
               {(['look', 'voice'] as const).map((key, j) => (
                 <label key={key}>
                   {['Como é este personagem?', 'Voz'][j]}
-                  <textarea
+                  <Textarea
                     rows={j === 0 ? 7 : 2}
                     placeholder={
                       j === 0
@@ -368,29 +393,28 @@ function Editor({ initial }: { initial: Book }) {
                   />
                 </label>
               ))}
-              <button
-                className="primary"
-                onClick={() => task('Criando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', { ...a, visual: visual(s) }))}
+              <Button
+                onClick={() => task('Criando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', { ...a, visual: visual(s) }), true)}
               >
                 {shots[actorKey(a)] ? 'Refazer personagem' : 'Criar personagem'}
-              </button>
+              </Button>
               {shots[actorKey(a)] && (
                 <figure className="shot">
                   <img src={shots[actorKey(a)].image} alt={'Personagem ' + a.name} />
                   <figcaption>Entendi: {shots[actorKey(a)].lido}</figcaption>
                 </figure>
               )}
-              <button
-                className="secondary"
+              <Button
+                variant="danger"
                 onClick={() => change({ actors: s.actors.filter((_, k) => k !== i) })}
               >
                 Remover
-              </button>
+              </Button>
             </details>
           ))}
           <div className="actions">
-            <button
-              className="secondary"
+            <Button
+              variant="secondary"
               disabled={s.actors.length >= 20}
               onClick={() =>
                 change({
@@ -408,10 +432,10 @@ function Editor({ initial }: { initial: Book }) {
               }
             >
               + Personagem
-            </button>
-            <button className="secondary" onClick={() => go('roteiro')}>
+            </Button>
+            <Button variant="secondary" onClick={() => go('roteiro')}>
               Ir para o roteiro
-            </button>
+            </Button>
           </div>
         </TabsContent>
         <TabsContent value="roteiro" className="step">
@@ -422,7 +446,7 @@ function Editor({ initial }: { initial: Book }) {
                 ? 'Descreva o conflito. A IA sugere título, personagens, lugares e cenas para você revisar.'
                 : method === 'manual'
                   ? 'Escreva do seu jeito. O Studio tira do texto o visual, o elenco, as cenas, os lugares e as falas.'
-                  : 'Cole um roteiro em JSON ou copie um pedido para usar em outra IA.'}
+                  : 'Copie o gabarito, cole em qualquer IA com a sua ideia e cole a resposta aqui. Vem tudo: elenco, episódios e cenas.'}
             </p>
           </div>
           <div className="pathChoice" role="group" aria-label="Como criar o roteiro">
@@ -431,18 +455,18 @@ function Editor({ initial }: { initial: Book }) {
               ['ai', 'Com IA'],
               ['import', 'Importar'],
             ].map(([id, title]) => (
-              <button key={id} aria-pressed={method === id} onClick={() => setMethod(id)}>
+              <Button variant="ghost" key={id} aria-pressed={method === id} onClick={() => setMethod(id)}>
                 {title}
-              </button>
+              </Button>
             ))}
           </div>
           {num > 0 && (
             <p>Anterior · {s.episodes[num - 1].memory || s.episodes[num - 1].idea || 'Sem resumo'}</p>
           )}
-          {method !== 'manual' && (
+          {method === 'ai' && (
             <label>
               O que acontece neste episódio?
-              <textarea
+              <Textarea
                 rows={6}
                 value={e.idea}
                 placeholder="Desenho 2D infantil sobre uma coelha detetive que procura a lua perdida…"
@@ -468,8 +492,7 @@ function Editor({ initial }: { initial: Book }) {
               <small>
                 O modelo online recebe ideia, elenco e resumos. Uso limitado à cota gratuita.
               </small>
-              <button
-                className="primary"
+              <Button
                 disabled={!e.idea.trim() || !!busy}
                 onClick={() =>
                   task('Escrevendo…', async () => {
@@ -480,11 +503,11 @@ function Editor({ initial }: { initial: Book }) {
                     })
                     setJson(result)
                     await parse(result)
-                  })
+                  }, true)
                 }
               >
                 Gerar roteiro com IA
-              </button>
+              </Button>
             </>
           )}
           {method === 'ai' && (
@@ -495,8 +518,8 @@ function Editor({ initial }: { initial: Book }) {
               {initial.gemini && (
                 <details>
                   <summary>Usar Gemini</summary>
-                  <button
-                    className="secondary"
+                  <Button
+                    variant="secondary"
                     disabled={!e.idea.trim()}
                     onClick={async () => {
                       if (
@@ -510,44 +533,64 @@ function Editor({ initial }: { initial: Book }) {
                               })
                             ).result,
                           ),
+                          true,
                         )
                     }}
                   >
                     Gerar com Gemini
-                  </button>
+                  </Button>
                 </details>
               )}
             </>
           )}
           {method === 'import' && (
             <>
-              <button
-                className="secondary"
-                disabled={!e.idea.trim()}
-                onClick={() => copy(instruction(s, num))}
+              <Button
+                onClick={() =>
+                  task('Copiando…', async () => copy((await api<{ texto: string }>(root + '/gabarito')).texto))
+                }
               >
-                Copiar pedido para IA
-              </button>
-              <small>
-                A resposta deve conter title, memory e scenes. Cada cena precisa de action e line.
-              </small>
-              <textarea
+                Copiar gabarito para IA
+              </Button>
+              <Textarea
                 aria-label="Resposta JSON"
                 rows={5}
-                placeholder="Cole aqui o JSON da IA"
+                placeholder="Cole aqui o JSON que a IA respondeu"
                 value={json}
                 onChange={(ev) => setJson(ev.target.value)}
               />
-              <button className="secondary" disabled={!json.trim()} onClick={() => parse(json)}>
-                Importar roteiro
-              </button>
+              <Button variant="secondary" disabled={!json.trim()} onClick={() => parse(json)}>
+                Importar JSON
+              </Button>
+              <small>
+                Uma série completa entra como série nova. Um episódio só entra no episódio aberto.
+              </small>
+              <details>
+                <summary>Continuar esta série com outra IA</summary>
+                <label>
+                  O que acontece neste episódio?
+                  <Textarea
+                    rows={4}
+                    value={e.idea}
+                    maxLength={2000}
+                    onChange={(ev) => update({ idea: ev.target.value })}
+                  />
+                </label>
+                <Button
+                  variant="secondary"
+                  disabled={!e.idea.trim()}
+                  onClick={() => copy(instruction(s, num))}
+                >
+                  Copiar pedido deste episódio
+                </Button>
+              </details>
             </>
           )}
           {method === 'manual' && (
             <>
               <label>
                 Roteiro
-                <textarea
+                <Textarea
                   rows={18}
                   maxLength={40000}
                   value={e.script ?? ''}
@@ -562,8 +605,7 @@ function Editor({ initial }: { initial: Book }) {
                 [lugar] muda o cenário. Nome: é fala. N: é narração. O resto é ação e câmera. Escreva 2D ou 3D para
                 escolher o visual, e Personagens: para descrever o elenco, um por linha.
               </small>
-              <button
-                className="primary"
+              <Button
                 disabled={!e.script?.trim()}
                 onClick={() => {
                   const text = e.script ?? ''
@@ -585,7 +627,7 @@ function Editor({ initial }: { initial: Book }) {
                 }}
               >
                 Transformar em cenas
-              </button>
+              </Button>
             </>
           )}
           <div className="pair">
@@ -619,7 +661,7 @@ function Editor({ initial }: { initial: Book }) {
             <>
               <label>
                 Título
-                <input
+                <Input
                   value={e.title}
                   maxLength={80}
                   onChange={(ev) => update({ title: ev.target.value })}
@@ -629,7 +671,7 @@ function Editor({ initial }: { initial: Book }) {
                 <summary>Continuidade da série · opcional</summary>
                 <label>
                   Memória para os próximos episódios
-                  <textarea
+                  <Textarea
                     value={e.memory}
                     placeholder="O que aconteceu e o que ficou em aberto?"
                     maxLength={600}
@@ -637,15 +679,15 @@ function Editor({ initial }: { initial: Book }) {
                   />
                 </label>
               </details>
-              <button
-                className="secondary"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   if (!scenes.length) update({ scenes: [blank()] })
                   go('cenas')
                 }}
               >
                 {scenes.length ? 'Revisar cenas' : 'Criar primeira cena'}
-              </button>
+              </Button>
             </>
           )}
         </TabsContent>
@@ -659,25 +701,25 @@ function Editor({ initial }: { initial: Book }) {
           )}
           <div className="scenes" role="group" aria-label="Escolher cena">
             {scenes.map((v, i) => (
-              <button
+              <Button variant="outline"
                 key={i}
                 aria-pressed={i === at}
                 onClick={() => setCur(i)}
               >
                 Cena {i + 1}
                 <small>{v.place || v.line || v.action || 'Vazia'}</small>
-              </button>
+              </Button>
             ))}
             {scenes.length < 100 && (
-              <button
-                className="add"
+              <Button
+                variant="outline" className="add"
                 onClick={() => {
                   update({ scenes: [...scenes, blank()] })
                   setCur(scenes.length)
                 }}
               >
                 + Cena
-              </button>
+              </Button>
             )}
           </div>
           {c && (
@@ -693,20 +735,20 @@ function Editor({ initial }: { initial: Book }) {
                   }))}
                   onValueChange={(v) => scene(at, { seconds: +v })}
                 />
-                <button
-                  className="secondary"
+                <Button
+                  variant="danger" size="icon"
                   aria-label="Remover cena"
                   onClick={async () => {
                     if ((await ask('Retirar esta cena do episódio?','Retirar cena')))
                       update({ scenes: scenes.filter((_, k) => at !== k) })
                   }}
                 >
-                  ×
-                </button>
+                  <Trash2 aria-hidden="true" />
+                </Button>
               </div>
               <label>
                 Lugar
-                <input
+                <Input
                   value={c.place ?? ''}
                   maxLength={500}
                   placeholder={at ? 'Mesmo lugar da cena anterior' : 'Cozinha com paredes azuis, noite de chuva'}
@@ -715,7 +757,7 @@ function Editor({ initial }: { initial: Book }) {
               </label>
               <label>
                 O que acontece
-                <textarea
+                <Textarea
                   rows={5}
                   maxLength={1000}
                   value={c.action}
@@ -725,7 +767,7 @@ function Editor({ initial }: { initial: Book }) {
               </label>
               <label>
                 Fala ou narração
-                <textarea
+                <Textarea
                   maxLength={300}
                   value={c.line}
                   placeholder="Deixe vazio para uma cena sem fala"
@@ -767,8 +809,7 @@ function Editor({ initial }: { initial: Book }) {
                   const on = list.includes(a.name)
                   return (
                     <label className="check" key={a.name}>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={on}
                         disabled={!on && list.length >= 4}
                         onChange={() =>
@@ -781,17 +822,17 @@ function Editor({ initial }: { initial: Book }) {
                 })}
               </fieldset>
               {!s.actors.length && <small>Adicione um personagem ao elenco para ver a cena.</small>}
-              <button
-                className="primary"
+              <Button
                 disabled={!s.actors.length}
                 onClick={() =>
                   task('Montando o quadro…', () =>
                     shoot(sceneKey, '/previa', { visual: visual(s), actors: s.actors, scenes: scenes.slice(0, at + 1), index: at }),
+                    true,
                   )
                 }
               >
                 Ver esta cena
-              </button>
+              </Button>
               {shots[sceneKey] && (
                 <figure className="shot">
                   <img src={shots[sceneKey].image} alt={'Prévia da cena ' + (at + 1)} />
@@ -800,9 +841,9 @@ function Editor({ initial }: { initial: Book }) {
               )}
             </section>
           )}
-          <button className="secondary" onClick={() => go('montar')}>
+          <Button variant="secondary" onClick={() => go('montar')}>
             Ir para a geração
-          </button>
+          </Button>
         </TabsContent>
         <TabsContent value="montar" className="step">
           <h3>Gerar episódio {num + 1}</h3>
@@ -821,35 +862,35 @@ function Editor({ initial }: { initial: Book }) {
                   <small>{ok ? 'Pronto' : 'Pendente'}</small>
                 </span>
                 {!ok && (
-                  <button
-                    className="secondary"
+                  <Button
+                    variant="secondary"
                     aria-label={'Resolver: ' + label}
                     onClick={() => go(target)}
                   >
                     Resolver
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}
           </ul>
           <label className="check">
-            <input type="checkbox" checked={subs} onChange={(ev) => setSubs(ev.target.checked)} />{' '}
+            <Checkbox checked={subs} onChange={(ev) => setSubs(ev.target.checked)} />{' '}
             Colocar legendas
           </label>
-          <button
-            className="primary"
+          <Button
             disabled={!ready}
             onClick={() =>
-              task('Enfileirando…', async () => {
-                await save()
-                await api(root + '/gerar', { titulo: e.title, nicho: s.kind, visual: visual(s), actors: s.actors, scenes, subs })
-                await client.invalidateQueries({ queryKey: ['projetos'] })
-                toast.success('Episódio na fila. Acompanhe na biblioteca.')
-              })
+              task('Enfileirando…', () =>
+                starting(async () => {
+                  await save()
+                  await api(root + '/gerar', { titulo: e.title, nicho: s.kind, visual: visual(s), actors: s.actors, scenes, subs })
+                  await client.invalidateQueries({ queryKey: ['projetos'] })
+                }),
+              )
             }
           >
             Gerar episódio
-          </button>
+          </Button>
           <small>
             Vozes, animação e legendas são feitas neste PC. O vídeo fica na biblioteca até você decidir publicar.
           </small>

@@ -1,6 +1,7 @@
 // node tests/test_roteiro.mjs
 import assert from 'node:assert/strict'
-import { guess, readScript, restyle, series } from '../frontend/src/features/creations/directorPlan.ts'
+import { execFileSync } from 'node:child_process'
+import { guess, readJson, readScript, restyle, series } from '../frontend/src/features/creations/directorPlan.ts'
 
 assert.deepEqual(series().actors, [])
 for (const [text, want] of [
@@ -29,4 +30,20 @@ assert.equal(readScript('Personagens: Lia (coelha); Nico\n\nLia: Oi', old).cast[
 r = readScript('[Cozinha] Lia entra.\nLia (com medo): Oi\n\nB: Olá', [...old, { name: 'Nico', look: '', voice: '' }])
 assert.deepEqual(r.scenes.map((s) => s.who), ['Lia', 'Nico'])
 assert.equal(r.title, undefined)
+
+// O modelo do gabarito entra pela mesma porta que a resposta da IA
+const guide = execFileSync('.venv/Scripts/python.exe', ['-c', "import sys;sys.stdout.reconfigure(encoding='utf8');from backend.criacoes.gabarito import texto;print(texto())"], { encoding: 'utf8' })
+const model = guide.slice(guide.indexOf('MODELO'))
+let j = readJson('Claro! Aqui está:\n```json\n' + model + '\n```\nBom vídeo!')
+assert.deepEqual([j.all, j.name, j.visual, j.kind, j.actors.length, j.episodes.length], [true, 'A Lua de Lia', '2d', 'animacoes', 2, 1])
+assert.deepEqual(j.episodes[0].scenes.map((s) => [s.who, s.camera, s.mood ?? '']), [['Lia', 'aproxima', 'medo'], ['Nico', 'close', 'surpreso'], ['N', 'lateral', '']])
+// Deslizes comuns de IA
+j = readJson(JSON.stringify({ series: null, episodes: [{ title: 'T', memory: null, scenes: [{ who: 'Narrador', line: 'Oi', seconds: 5, camera: 'drone' }, { who: 'Zeca', line: 'Ei' }] }] }))
+assert.deepEqual([j.episodes[0].scenes[0].who, j.episodes[0].scenes[0].seconds, j.episodes[0].scenes[0].camera], ['N', 0, undefined])
+assert.deepEqual(j.actors.map((a) => a.name), ['Zeca'])
+assert.equal(readJson('{"title":"T","scenes":[{"line":"Oi"}]}').all, false)
+const scene = { line: 'x' }
+assert.throws(() => readJson(JSON.stringify({ episodes: [{ title: 'T', scenes: [scene] }, { title: 'U', scenes: [scene, { line: 'x'.repeat(301) }] }] })), /episódio 2, cena 2, campo "line" passou do limite de 300/)
+assert.throws(() => readJson('{"episodes":[{"scenes":[{"line":"x"}]}]}'), /episódio 1, campo "title" falta/)
+for (const bad of ['', 'oi', '{"episodes":[{"title"', '{}', '{"episodes":[]}']) assert.throws(() => readJson(bad), /JSON/, bad)
 console.log('OK')

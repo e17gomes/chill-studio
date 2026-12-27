@@ -1,3 +1,4 @@
+import { Textarea } from './ui/textarea'
 import {useSyncExternalStore} from 'react'
 import {AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction} from './ui/alert-dialog'
 
@@ -23,15 +24,15 @@ export function Confirmation(){
  }
  const danger=/^(Excluir|Apagar|Retirar|Descartar|Substituir|Mover)/.test(item.action)
  return <AlertDialog open onOpenChange={open=>{if(!open)finish(false)}}>
-  <AlertDialogContent style={{background:'#181b20',color:'#f2f4f7',borderColor:'#343940',borderRadius:18,maxHeight:'85vh',overflowY:'auto'}} onCloseAutoFocus={e=>{e.preventDefault();if(!queue.length)item.focus?.focus()}}>
+  <AlertDialogContent onCloseAutoFocus={e=>{e.preventDefault();if(!queue.length)item.focus?.focus()}}>
    <AlertDialogHeader>
     <AlertDialogTitle>{item.text!==undefined?'Copiar texto':item.action}</AlertDialogTitle>
-    <AlertDialogDescription style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',color:'#b9bfc9',lineHeight:1.6}}>{item.message}</AlertDialogDescription>
+    <AlertDialogDescription style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',lineHeight:1.6}}>{item.message}</AlertDialogDescription>
    </AlertDialogHeader>
-   {item.text!==undefined&&<textarea aria-label="Texto para copiar" readOnly rows={7} onFocus={e=>e.target.select()} value={item.text}/>}
+   {item.text!==undefined&&<Textarea aria-label="Texto para copiar" readOnly rows={7} onFocus={e=>e.target.select()} value={item.text}/>}
    <AlertDialogFooter>
-    <AlertDialogCancel className="secondary">{item.text!==undefined?'Fechar':'Cancelar'}</AlertDialogCancel>
-    {item.text===undefined&&<AlertDialogAction className="primary" style={danger?{background:'#b93641',color:'white'}:undefined} onClick={()=>finish(true)}>{item.action}</AlertDialogAction>}
+    <AlertDialogCancel>{item.text!==undefined?'Fechar':'Cancelar'}</AlertDialogCancel>
+    {item.text===undefined&&<AlertDialogAction variant={danger?'destructive':'default'} onClick={()=>finish(true)}>{item.action}</AlertDialogAction>}
    </AlertDialogFooter>
   </AlertDialogContent>
  </AlertDialog>

@@ -1,4 +1,5 @@
 import unittest
+from backend.criacoes import gabarito, visual
 from backend.criacoes.visual import lugar, personagem, resolver
 
 CAST=[dict(name='Mia'),dict(name='Téo'),dict(name='Bento')]
@@ -13,6 +14,13 @@ class Visual(unittest.TestCase):
         self.assertEqual((d['especie'],d['cabelo'],d['cabelo_cor'],d['roupa'],d['roupa_cor']),('framboesa','ondulado','3aa454','vestido','7b1838'))
         self.assertEqual(personagem(dict(name='Lia',look='jaqueta laranja'))['especie'],'humano')
         self.assertEqual(personagem({}),personagem({}))
+
+    def test_gabarito(self):
+        """Tudo o que o gabarito manda a IA escrever precisa ser reconhecido pelo palco."""
+        first=lambda t:{k:v[0] for k,v in t.items()}
+        for table in (first(visual.ESPECIES),visual.CABELOS,visual.ROUPAS,visual.ACESSORIOS,first(visual.LUGARES),visual.ITENS,visual.CLIMAS):
+            for key in table:
+                self.assertIn(key,[k for _,k in visual.hits(visual.norm(gabarito.FRASES.get(key,key)),table)])
 
     def test_lugar(self):
         d=lugar('Cozinha com paredes azuis e porta vermelha, noite de chuva')

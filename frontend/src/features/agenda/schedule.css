@@ -10,11 +10,6 @@
   justify-content: flex-start;
   width: 100%;
   min-width: 0;
-  height: 42px;
-  border: 1px solid #36393e;
-  color: #f4f5f7;
-  background: #121417;
-  border-radius: 10px;
   padding: 0 12px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -24,16 +19,11 @@
   text-overflow: ellipsis;
 }
 .scheduleTrigger svg:first-child {
-  color: #bcff68;
+  color: var(--color-primary);
 }
 .scheduleTrigger svg:last-child {
   margin-left: auto;
-  color: #abb2bd;
-}
-.agenda button.scheduleTrigger:hover:not(:disabled),
-.agenda button.scheduleTrigger[data-state='open'] {
-  border-color: #9fcf6c;
-  background: #1b2019;
+  color: var(--color-muted-foreground);
 }
 .schedulePanel[data-slot] {
   width: min(330px, calc(100vw - 24px));
@@ -41,25 +31,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 13px;
-  background: #1b1e23;
-  color: #f5f6f8;
-  border: 1px solid #393f46;
-  border-radius: 17px;
-  box-shadow: 0 16px 50px #0009;
   scrollbar-width: thin;
-}
-.schedulePanel button {
-  cursor: pointer;
-}
-.schedulePanel [data-slot='tabs-list'] {
-  background: #101215;
-  border-radius: 10px;
-  height: 40px;
-  padding: 4px;
-}
-.schedulePanel [data-slot='tabs-trigger'][data-state='active'] {
-  background: #30353a;
-  color: #bcff68;
 }
 .schedulePanel .rdp-root {
   margin: 0 auto;
@@ -79,20 +51,12 @@
   height: var(--cell-size);
   border-radius: 9px;
 }
-.schedulePanel button[data-selected-single='true'] {
-  color: #162309;
-  background: #bcff68;
-}
 .schedulePanel .clockFooter {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding-top: 10px;
-  border-top: 1px solid #383b43;
-}
-.clockFooter button {
-  height: 38px;
-  border-radius: 9px;
+  border-top: 1px solid var(--color-border);
 }
 .clockFooter button:last-child {
   min-width: 104px;
@@ -102,11 +66,11 @@
   display: block;
   font-size: 13px;
   line-height: 1.5;
-  color: #b6bdc7;
+  color: var(--color-muted-foreground);
   margin: 7px 3px;
 }
 .schedulePanel [role='alert'] {
-  color: #ffb89d;
+  color: var(--color-danger);
 }
 .slots {
   margin: 14px 0;
@@ -120,22 +84,13 @@
   display: flex;
   width: 100%;
   justify-content: space-between;
-  border-radius: 8px;
-  background: #121417;
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
   height: 39px;
-  color: #c5f18c;
-}
-.slots button[aria-pressed='true'] {
-  background: #293624;
 }
 .slots button span {
   margin-right: auto;
   color: #e0e3e7;
-}
-.choices[data-slot] {
-  z-index: 80;
 }
 @media (max-width: 600px) {
   .schedulePanel[data-slot] {
@@ -152,10 +107,10 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
-  border: 1px solid #36393e;
+  border: 1px solid var(--color-border);
   border-radius: 10px;
-  height: 42px;
-  background: #121417;
+  height: 2.5rem;
+  background: var(--color-background);
   color: #c4c9d1;
   font-variant-numeric: tabular-nums;
 }
@@ -163,7 +118,7 @@
   margin-right: 3px;
 }
 .timeDirect:focus-within {
-  border-color: #bcff68;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 2px #bcff681c;
 }
 .agenda .timeDirect input[type='text'] {
@@ -179,14 +134,14 @@
   box-shadow: none;
   height: 36px;
   color: #f4f5f7;
-  caret-color: #bcff68;
+  caret-color: var(--color-primary);
 }
 .timeDirect input::selection {
   background: #465d30;
   color: white;
 }
 .scheduleField small[role='alert'] {
-  color: #ffb89d;
+  color: var(--color-danger);
 }
 .agenda button.scheduleTrigger {
   padding: 0 9px;

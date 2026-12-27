@@ -1,3 +1,6 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Checkbox } from '../../components/ui/checkbox'
 import {useQuery} from '@tanstack/react-query'
 import {useState} from 'react'
 import {Check,Download,LoaderCircle} from 'lucide-react'
@@ -26,10 +29,10 @@ export default function Modules(){
   {data?.map(m=><article key={m.id} className="panel line mb-3 flex-wrap" style={{gap:16,padding:22}}>
    <div style={{flex:'1 1 260px'}}><h3>{m.name}</h3><p>{m.detail}</p><small>{m.source}</small></div>
    {m.ready?<span style={{display:'flex',gap:8,color:'#b4e982'}}><Check size={18}/>Disponível</span>:
-    <button className="secondary" disabled={!!busy} onClick={()=>void install(m)}>{busy===m.id?<LoaderCircle className="animate-spin"/>:<Download/>}{busy===m.id?'Instalando…':'Instalar · '+m.size+' MB'}</button>}
+    <Button variant="secondary" disabled={!!busy} onClick={()=>void install(m)}>{busy===m.id?<LoaderCircle className="animate-spin"/>:<Download/>}{busy===m.id?'Instalando…':'Instalar · '+m.size+' MB'}</Button>}
   </article>)}
   {data?.some(m=>!m.ready)&&<label className="panel block mt-6">Origem dos módulos
-   <input className="w-full mt-2" placeholder="Pasta dos pacotes ou endereço HTTPS" value={source} onChange={e=>setSource(e.target.value)}/>
+   <Input className="w-full mt-2" placeholder="Pasta dos pacotes ou endereço HTTPS" value={source} onChange={e=>setSource(e.target.value)}/>
    <small>Em branco, usa a pasta Modulos ao lado do instalador original. Use pacotes da mesma versão.</small>
   </label>}
   <Storage/>
@@ -76,13 +79,13 @@ function Storage(){
    <fieldset className="panel mb-3" style={{padding:22}} disabled={busy||data.ocupado}>
     <legend>O que limpar</legend>
     {!data.itens.length&&<p>Nada para limpar.</p>}
-    {data.itens.map(i=><label key={i.id} className="line" style={{justifyContent:'flex-start',gap:10}}>
-     <input type="checkbox" checked={marked.includes(i.id)} onChange={e=>setMarked(m=>e.target.checked?[...m,i.id]:m.filter(x=>x!==i.id))}/>
+    {data.itens.map(i=><label key={i.id} className="flex! items-center gap-2.5 py-1.5">
+     <Checkbox checked={marked.includes(i.id)} onChange={e=>setMarked(m=>e.target.checked?[...m,i.id]:m.filter(x=>x!==i.id))}/>
      <span style={{flex:1,overflowWrap:'anywhere'}}>{i.projeto} · {i.nome} ({i.arquivos} arquivo(s))</span><small>{size(i.bytes)}</small>
     </label>)}
     {data.ocupado&&<p role="status">Há uma tarefa em andamento. Aguarde para limpar.</p>}
-    <button type="button" className="secondary" disabled={!chosen.length} onClick={()=>setPreview(true)}>Revisar limpeza · {size(estimate)}</button>
-    <button type="button" className="secondary" disabled={isFetching} onClick={()=>void refetch()}>Atualizar</button>
+    <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!chosen.length} onClick={()=>setPreview(true)}>Revisar limpeza · {size(estimate)}</Button>
+    <Button type="button" variant="secondary" disabled={isFetching} onClick={()=>void refetch()}>Atualizar</Button></div>
    </fieldset>
   </>}
   {!!failed.length&&<div role="alert" className="panel" style={{padding:22,overflowWrap:'anywhere'}}>
@@ -90,15 +93,15 @@ function Storage(){
    {failed.map(f=><div key={f}><small>{f}</small></div>)}
   </div>}
   <AlertDialog open={preview} onOpenChange={setPreview}>
-   <AlertDialogContent style={{background:'#181b20',color:'#f2f4f7',borderColor:'#343940',maxHeight:'85vh',overflowY:'auto'}}>
+   <AlertDialogContent>
     <AlertDialogHeader>
      <AlertDialogTitle>Apagar arquivos regeneráveis</AlertDialogTitle>
      <AlertDialogDescription>Cerca de {size(estimate)} serão liberados. A exclusão é definitiva, sem passar pela lixeira.</AlertDialogDescription>
     </AlertDialogHeader>
     <ul style={{overflowWrap:'anywhere'}}>{chosen.map(i=><li key={i.id}>{i.projeto} · {i.nome} · {size(i.bytes)}</li>)}</ul>
     <AlertDialogFooter>
-     <AlertDialogCancel className="secondary">Cancelar</AlertDialogCancel>
-     <AlertDialogAction className="primary" style={{background:'#b93641',color:'white'}} onClick={()=>void clean()}>Apagar arquivos</AlertDialogAction>
+     <AlertDialogCancel>Cancelar</AlertDialogCancel>
+     <AlertDialogAction variant="destructive" onClick={()=>void clean()}>Apagar arquivos</AlertDialogAction>
     </AlertDialogFooter>
    </AlertDialogContent>
   </AlertDialog>

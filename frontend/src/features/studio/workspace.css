@@ -4,9 +4,6 @@
   align-items: baseline;
   gap: 8px;
 }
-.workHead button {
-  color: var(--green);
-}
 .shelf.panel {
   padding: 18px;
   display: grid;
@@ -39,11 +36,10 @@
   position: absolute;
   left: 13px;
   width: 17px;
-  color: #939ca8;
+  color: var(--color-muted-foreground);
 }
 .shelf .projectSearch input {
-  padding: 11px 42px 11px 39px;
-  margin: 0;
+  padding-inline: 39px 42px;
 }
 .projectSearch input::-webkit-search-cancel-button {
   display: none;
@@ -61,9 +57,9 @@
   position: relative;
   display: grid;
   min-width: 0;
-  background: #131519;
+  background: var(--color-background);
   border-radius: 14px;
-  border: 1px solid #30343a;
+  border: 1px solid var(--color-border);
   transition:
     border-color 0.16s,
     background 0.16s;
@@ -75,6 +71,9 @@
 }
 .folderRow button.folderOpen {
   display: grid;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
   text-align: left;
   grid-template-columns: 44px minmax(0, 1fr) 16px;
   gap: 12px;
@@ -108,13 +107,13 @@
   font-size: 12px;
 }
 .folderText small span {
-  color: #ffd08a;
+  color: var(--color-warning);
 }
 .folderText [data-tone='ok'] {
   color: #b4e982;
 }
 .folderText [data-tone='erro'] {
-  color: #ff978c;
+  color: var(--color-danger);
 }
 .folderRow .pin {
   position: absolute;
@@ -122,24 +121,19 @@
   right: 31px;
   width: 36px;
   height: 36px;
-  padding: 0;
-  color: #8a929d;
+  color: var(--color-muted-foreground);
 }
 .folderRow .pin[aria-pressed='true'] {
-  color: #ffcd78;
-}
-.folderRow .pin:hover {
-  background: #34383f;
+  color: var(--color-warning);
 }
 .folderRow .pin svg {
   width: 16px;
 }
 .folderOpen > svg {
-  color: #919ba7;
+  color: var(--color-muted-foreground);
 }
-.shelf button.upFolder {
-  color: #c4f397;
-  padding: 6px 0;
+.shelf .upFolder {
+  justify-self: start;
 }
 .storyHeading h3 {
   font-size: 18px;
@@ -148,21 +142,18 @@
 .pathChoice {
   display: flex;
   gap: 6px;
-  background: #111316;
+  background: var(--color-background);
   border-radius: 13px;
   padding: 4px;
+}
+.pathChoice button:not([aria-pressed='true'], :hover) {
+  color: var(--color-muted-foreground);
 }
 .pathChoice button {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
-  padding: 10px 5px;
-  color: #b7bec9;
-}
-.pathChoice button[aria-pressed='true'] {
-  color: #cbff8d;
-  background: #2b3724;
-  box-shadow: inset 0 0 0 1px #495b3d;
+  height: 36px;
+  padding: 0 5px;
 }
 .director details.seriesPicker {
   padding: 12px 14px;
@@ -189,7 +180,7 @@
   overflow: hidden;
 }
 .voicesBox {
-  border-block: 1px solid #34383f;
+  border-block: 1px solid var(--color-border);
   padding: 14px 0;
 }
 .voicesBox summary {
@@ -197,9 +188,6 @@
   cursor: pointer;
   font-weight: 600;
   font-size: 14px;
-}
-.voicesBox label {
-  margin-top: 12px;
 }
 .cuts .formSection {
   padding-top: 14px;
@@ -230,9 +218,6 @@
   .shelf.panel {
     padding: 13px;
   }
-  .shelf .projectSearch input {
-    font-size: 16px;
-  }
   .folderRow button.folderOpen {
     grid-template-columns: 34px minmax(0, 1fr) 14px;
     gap: 9px;
@@ -245,10 +230,6 @@
   .folderRow .pin {
     right: 22px;
   }
-  .workHead button {
-    padding: 5px;
-    font-size: 13px;
-  }
   .pathChoice button {
     font-size: 12px;
   }
@@ -259,13 +240,15 @@
 .durationHeading strong {font-variant-numeric:tabular-nums;color:var(--green)}
 .durationEnds {color:var(--muted);font-size:12px}
 .durationCount {padding-top:10px;border-top:1px solid var(--border)}
-.durationCount [data-slot=select-trigger] {min-width:118px}
+.durationCount [data-slot=select-trigger] {width:auto;min-width:118px}
 .stylePicker {display:grid;gap:10px}
-.stylePicker [data-slot=select-trigger] {width:100%}
 .saveStyle {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 
 .processChecklist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 9px;margin:9px 0 0;padding:0;list-style:none}
 .workspace>.creationModes,.workspace>.shelf,.creationModes [data-slot=tabs-content],.creationModes .editor{min-width:0;width:100%}
+/* No cartão, as etapas ocupam a linha de baixo inteira. */
+.folderOpen .processChecklist{grid-column:1/-1;grid-row:2;gap:8px 12px;margin:4px 0 0}
+.folderOpen>svg{grid-column:3;grid-row:1}
 .processChecklist li{display:flex;align-items:center;gap:5px;min-width:0;color:var(--muted);font-size:11px}
 .processChecklist li i{display:grid;place-items:center;flex:0 0 15px;height:15px;border:1px solid #525960;border-radius:50%;font-style:normal;font-size:10px}
 .processChecklist li[data-state=done]{color:#a8dc78}
@@ -276,7 +259,6 @@
 .processChecklist b,.durationHeading strong{font-variant-numeric:tabular-nums;color:var(--green)}
 .creationLook{display:grid;grid-template-columns:minmax(0,1fr) 168px;align-items:start;gap:14px}
 .creationLook label{min-width:0}
-.creationLook [data-slot=select-trigger]{width:100%;margin-top:7px}
 .lookStatic{margin-top:7px;min-height:36px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--border);border-radius:8px;color:#d4d9df;font-size:13px}
 .lookPreview{position:relative;justify-self:end;width:100%;max-width:168px;aspect-ratio:9/16;margin:0;overflow:hidden;border:1px solid #444b52;border-radius:12px;background:#182026;box-shadow:0 8px 24px #0005}
 .lookPreview img{display:block;width:100%;height:100%;object-fit:cover}

@@ -1,3 +1,5 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import {ask} from '../../components/Confirmation'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -77,14 +79,15 @@ export default function Accounts() {
           <h1>Contas</h1>
           <p>Escolha onde publicar os vídeos de cada nicho.</p>
         </div>
-        <a
-          className="primary"
+        <Button asChild>
+          <a
           target="_blank"
           rel="noreferrer"
           href="https://account.buffer.com/channels"
         >
           Adicionar canal no Buffer <ArrowUpRight />
         </a>
+        </Button>
       </div>
       <div className="panel">
         <div className="line flex-wrap">
@@ -104,18 +107,18 @@ export default function Accounts() {
           </div>
           {s.connected && (
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button variant="ghost"
                 onClick={() => {
                   edit(!editing)
                   setKey('')
                 }}
               >
                 {editing ? 'Cancelar' : 'Trocar chave'}
-              </button>
-              <button className="secondary" onClick={() => sync(false)}>
+              </Button>
+              <Button variant="secondary" onClick={() => sync(false)}>
                 <RefreshCw />
                 Atualizar canais
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -129,7 +132,7 @@ export default function Accounts() {
           >
             <label>
               Chave de API do Buffer
-              <input
+              <Input
                 required
                 id="key"
                 type="password"
@@ -144,12 +147,12 @@ export default function Accounts() {
                 href="https://developers.buffer.com/guides/authentication.html"
                 target="_blank"
                 rel="noreferrer"
-                className="text-lime-300"
+                className="text-primary hover:underline"
               >
                 Como gerar minha chave ↗
               </a>
             </p>
-            <button className="primary">Buscar canais</button>
+            <Button>Buscar canais</Button>
           </form>
         )}
       </div>
@@ -235,10 +238,10 @@ export default function Accounts() {
                 : 'Os vídeos já agendados mantêm o destino original.'}
           </p>
           <div className="flex gap-1">
-            {dirty && <button onClick={() => set({})}>Desfazer</button>}
-            <button className="primary" disabled={!dirty} onClick={save}>
+            {dirty && <Button variant="ghost" onClick={() => set({})}>Desfazer</Button>}
+            <Button disabled={!dirty} onClick={save}>
               Salvar contas por nicho
-            </button>
+            </Button>
           </div>
         </div>
       </div>

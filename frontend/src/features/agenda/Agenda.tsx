@@ -1,3 +1,8 @@
+import { Badge } from '../../components/ui/badge'
+import { Checkbox } from '../../components/ui/checkbox'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Textarea } from '../../components/ui/textarea'
 import {ask} from '../../components/Confirmation'
 import {api} from '../../lib/native'
 import {Media} from '../../components/Media'
@@ -431,7 +436,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
           </i>
           {nome}
         </span>
-        <span className="status">{item.status || 'Rascunho'}</span>
+        <Badge variant={estado === 'sent' ? 'success' : estado === 'error' ? 'warning' : 'secondary'}>{item.status || 'Rascunho'}</Badge>
         <span className="destino">
           {destino}
           {bloqueado && ` · ${item.bufferId || 'Confira o status no Buffer.'}`}
@@ -439,24 +444,23 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
         {!bloqueado && (
           <div className="topo-acoes">
             <label className="marcar">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={marcado}
                 disabled={pendente}
                 onChange={(e) => onMarcar(e.target.checked)}
               />
               Incluir no lote
             </label>
-            <button
+            <Button
               type="button"
-              className="lixeira"
+              variant="danger" size="icon"
               title="Excluir rascunho"
               aria-label={`Excluir rascunho ${item.titulo}`}
               disabled={pendente}
               onClick={excluir}
             >
               <Trash2 size={17} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         )}
       </header>
@@ -465,7 +469,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
         <div className="edicao">
           <label>
             {temTitulo(item.rede) ? 'Título' : 'Título · primeira linha da legenda'}
-            <input
+            <Input
               type="text"
               maxLength={100}
               aria-invalid={!!errors.titulo}
@@ -480,7 +484,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
           </label>
           <label>
             Descrição e hashtags
-            <textarea
+            <Textarea
               rows={6}
               maxLength={2000}
               aria-invalid={!!errors.texto}
@@ -496,7 +500,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
           </label>
           {!bloqueado && (
             <label className="opcao">
-              <input type="checkbox" {...register('tagsAuto', { onChange: atualizarTags })} />
+              <Checkbox {...register('tagsAuto', { onChange: atualizarTags })} />
               Hashtags automáticas por nicho
             </label>
           )}
@@ -527,12 +531,11 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
           </label>
           <div className="opcoes">
             <label className="opcao">
-              <input type="checkbox" {...register('ia')} />
+              <Checkbox {...register('ia')} />
               {marcaIA(item.rede) ? 'Gerado com IA' : `Gerado com IA (só registro, não vai ao ${REDES[item.rede].curto})`}
             </label>
             <label className="opcao">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={infantil}
                 disabled={nicho === 'animacoes'}
                 onChange={(e) => setValue('infantil', e.target.checked, { shouldDirty: true })}
@@ -542,19 +545,18 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
           </div>
           {!bloqueado && (
             <div className="acoes">
-              <button type="button" className="secondary" onClick={() => void salvar(false)}>
+              <Button type="button" variant="secondary" onClick={() => void salvar(false)}>
                 <Save size={16} aria-hidden="true" />
                 Salvar rascunho
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="primary"
                 disabled={!conectado}
                 onClick={() => void salvar(true)}
               >
                 <Send size={16} aria-hidden="true" />
                 {gravacao.isPending && gravacao.variables.enviar ? 'Enviando…' : 'Agendar no Buffer'}
-              </button>
+              </Button>
             </div>
           )}
           <p className="dica">{dica}</p>
@@ -571,8 +573,7 @@ function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: R
       <strong>Copiar campos</strong>
       {(Object.keys(COPIAVEIS) as Copiavel[]).map((k) => (
         <label key={k} className="opcao">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={campos.has(k)}
             onChange={(e) => {
               const novo = new Set(campos)
@@ -585,9 +586,9 @@ function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: R
         </label>
       ))}
       {redes.map((de) => (
-        <button key={de} type="button" className="secondary" disabled={!campos.size} onClick={() => copiar(de, campos)}>
+        <Button key={de} type="button" variant="secondary" disabled={!campos.size} onClick={() => copiar(de, campos)}>
           {REDES[de].curto} → {redes.length === 2 ? REDES[redes.find((r) => r !== de)!].curto : 'demais'}
-        </button>
+        </Button>
       ))}
     </div>
   )
@@ -625,8 +626,8 @@ function Conferencia({ revisao, fechar }: { revisao: Revisao; fechar: (ok: boole
           })}
         </ul>
         <AlertDialogFooter>
-          <AlertDialogCancel className="secondary">Cancelar</AlertDialogCancel>
-          <AlertDialogAction className="primary" disabled={impedido} onClick={() => fechar(true)}>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction disabled={impedido} onClick={() => fechar(true)}>
             Confirmar envio
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -770,15 +771,15 @@ export default function Agenda() {
             <>
               <strong>Não foi possível carregar a agenda</strong>
               <p>{mensagem(error)}</p>
-              <button
+              <Button
                 type="button"
-                className="secondary"
+                variant="secondary"
                 disabled={isFetching}
                 onClick={() => void refetch()}
               >
                 <RefreshCw size={16} aria-hidden="true" />
                 Tentar novamente
-              </button>
+              </Button>
             </>
           ) : (
             'Carregando agenda…'
@@ -815,26 +816,25 @@ export default function Agenda() {
             />
             <label>
               Intervalo (horas)
-              <input
+              <Input
                 type="number"
                 min={1}
                 max={168}
                 {...lote.register('intervalo', { valueAsNumber: true })}
               />
             </label>
-            <button type="submit" className="secondary" disabled={!selecionados.length}>
+            <Button type="submit" variant="secondary" disabled={!selecionados.length}>
               <CalendarClock size={16} aria-hidden="true" />
               Distribuir horários
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="primary"
               disabled={!selecionados.length || selecionados.some((i) => !conexoes[i.id])}
               onClick={() => void agendarSelecionados()}
             >
               <Send size={16} aria-hidden="true" />
               Agendar selecionados
-            </button>
+            </Button>
             <footer>
               <span>
                 O mesmo vídeo recebe o mesmo horário em todas as redes. Distribuir horários só salva os
@@ -845,8 +845,7 @@ export default function Agenda() {
 
           <div className="filtros">
             <label className="opcao">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={todos}
                 disabled={!disponiveis.length}
                 ref={(el) => {

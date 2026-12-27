@@ -31,7 +31,7 @@ body,
 }
 textarea,
 .schedulePanel,
-.choices {
+[data-slot='select-content'] {
   scrollbar-width: thin;
   scrollbar-color: #51565f transparent;
 }
@@ -65,19 +65,23 @@ textarea,
   align-self: stretch;
   align-items: center;
 }
-.windowControls button:not([data-slot]) {
+.windowControls button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s;
   width: 42px;
   height: 100%;
   padding: 0;
-  color: #a6adb5;
+  color: var(--color-muted-foreground);
   border-radius: 0;
   background: none;
 }
-.windowControls button:not([data-slot]):hover {
+.windowControls button:hover {
   color: white;
   background: #282d33;
 }
-.windowControls button:not([data-slot]):last-child:hover {
+.windowControls button:last-child:hover {
   background: #bd3543;
 }
 .windowControls button svg.lucide {
@@ -106,7 +110,7 @@ textarea,
   display: flex;
   align-items: center;
   background: #15171a;
-  border-bottom: 1px solid #2b2e34;
+  border-bottom: 1px solid var(--color-border);
   user-select: none;
 }
 .studioBar .windowControls {
@@ -124,25 +128,19 @@ textarea,
 .studioBrand svg {
   width: 25px;
   height: 18px;
-  color: #bcff68;
+  color: var(--color-primary);
   flex: none;
 }
 .studioBar button.collapseRail {
-  padding: 7px;
-  border-radius: 7px;
-  color: #a6abb4;
+  color: var(--color-muted-foreground);
   margin-right: 12px;
 }
-.studioBar .collapseRail:hover {
-  background: #292d32;
-  color: white;
-}
 .sectionTitle {
-  color: #b4bbc3;
+  color: var(--color-muted-foreground);
   font-size: 13px;
   font-weight: 500;
   padding-left: 14px;
-  border-left: 1px solid #383c43;
+  border-left: 1px solid var(--color-border);
   line-height: 16px;
 }
 .studioRail {
@@ -151,7 +149,7 @@ textarea,
   padding: 22px 10px 10px;
   gap: 4px;
   background: #15171a;
-  border-right: 1px solid #2b2e34;
+  border-right: 1px solid var(--color-border);
   user-select: none;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -185,8 +183,8 @@ textarea,
   color: #fff;
 }
 .studioRail a.current {
-  background: #283320;
-  color: #bcff68;
+  background: var(--color-selected);
+  color: var(--color-primary);
   font-weight: 600;
 }
 .studioRail a.current:before {
@@ -195,7 +193,7 @@ textarea,
   left: 0;
   height: 17px;
   width: 3px;
-  background: #bcff68;
+  background: var(--color-primary);
   border-radius: 3px;
 }
 .studioRail a:nth-of-type(4) {
@@ -225,7 +223,7 @@ textarea,
   color: #abb1bc;
   gap: 10px;
   font-size: 12px;
-  border-top: 1px solid #2b2e34;
+  border-top: 1px solid var(--color-border);
   padding: 15px 12px 7px;
   margin-top: 10px;
 }
@@ -278,7 +276,7 @@ textarea,
     inset-inline: 0;
     flex-direction: row;
     border: 0;
-    border-top: 1px solid #303238;
+    border-top: 1px solid var(--color-border);
     z-index: 40;
     justify-content: center;
     padding: 6px 5px calc(6px + env(safe-area-inset-bottom));

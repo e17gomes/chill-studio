@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Clapperboard, Play, Plus, X } from 'lucide-react'
-import { api, client, error, type Project } from '../../lib/api'
+import { api, client, error, starting, type Project } from '../../lib/api'
 import { ask } from '../../components/Confirmation'
 import { Choice } from '../../components/Choice'
 import { Media } from '../../components/Media'
@@ -188,9 +188,10 @@ export function ReviewProject({ project }: { project: Project }) {
       return
     setBusy(true)
     try {
-      await api(route + '/aprovar', payload(data.itens))
-      await client.invalidateQueries({ queryKey: ['projetos'] })
-      toast.success('Cortes adicionados à fila.')
+      await starting(async () => {
+        await api(route + '/aprovar', payload(data.itens))
+        await client.invalidateQueries({ queryKey: ['projetos'] })
+      })
     } catch (e) {
       error(e)
     } finally {

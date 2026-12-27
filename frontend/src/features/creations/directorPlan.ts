@@ -105,20 +105,18 @@ export function describe(cast: Actor[], name: string, look = '', voice = '', for
       : a,
   )
 }
-export const schema = z.object({
-  series: z.string().trim().max(60).optional().catch(undefined),
-  visual: z.enum(['2d', '3d']).optional().catch(undefined),
-  kind: z.enum(['novelas', 'animacoes']).optional().catch(undefined),
+const text = (max: number) => z.string().trim().max(max).default('')
+const plot = z.object({
   title: z.string().trim().min(1).max(80),
-  memory: z.string().max(600),
+  memory: text(600),
   scenes: z
     .array(
       z.object({
-        action: z.string().trim().min(1).max(1000),
-        line: z.string().max(300),
-        seconds: z.union([z.literal(0), z.literal(4), z.literal(6), z.literal(8)]).default(0),
-        place: z.string().max(500).optional(),
-        who: z.string().max(40).optional(),
+        action: text(1000),
+        line: text(300),
+        seconds: z.union([z.literal(0), z.literal(4), z.literal(6), z.literal(8)]).catch(0),
+        place: text(500),
+        who: text(40).transform((v) => (/^(n|narrador[a]?)$/i.test(v) ? 'N' : v)),
         cast: z.array(z.string()).max(4).optional().catch(undefined),
         camera: choice(cameras),
         move: choice(moves),
@@ -127,11 +125,45 @@ export const schema = z.object({
     )
     .min(1)
     .max(100),
-  actors: z
-    .array(z.object({ name: z.string().trim().min(1).max(40), look: z.string().max(2000), voice: z.string().max(500).default('') }))
-    .max(10)
-    .optional(),
 })
+const head = z.object({
+  series: z.string().trim().max(60).optional().catch(undefined),
+  visual: z.enum(['2d', '3d']).optional().catch(undefined),
+  kind: z.enum(['novelas', 'animacoes']).optional().catch(undefined),
+  actors: z.array(z.object({ name: z.string().trim().min(1).max(40), look: text(2000), voice: text(500) })).max(20).default([]),
+})
+const single = head.extend(plot.shape)
+const whole = head.extend({ episodes: z.array(plot).min(1).max(100) })
+const PARTS: Record<string, string> = { episodes: 'episódio', scenes: 'cena', actors: 'personagem' }
+
+/** Lê a resposta de uma IA: um episódio ou a série inteira (com `episodes`). O erro diz onde corrigir. */
+export function readJson(raw: string) {
+  let data: unknown
+  try {
+    // A IA costuma cercar o JSON com crases ou frases; null equivale a campo ausente.
+    data = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1), (_, v) => v ?? undefined)
+  } catch {
+    throw new Error('Isto não é um JSON completo. Peça para a IA reenviar só o JSON, do início ao fim.')
+  }
+  const all = !!data && typeof data === 'object' && 'episodes' in data
+  const result = (all ? whole : single).safeParse(data)
+  if (!result.success) {
+    const issue = result.error.issues[0]
+    const at = issue.path.map((p, i) => (typeof p === 'number' ? (PARTS[String(issue.path[i - 1])] ?? 'item') + ' ' + (p + 1) : typeof issue.path[i + 1] === 'number' ? '' : `campo "${String(p)}"`))
+    const why =
+      issue.code === 'too_big' ? 'passou do limite de ' + issue.maximum : issue.code === 'too_small' ? 'está vazio' : 'falta ou está no formato errado'
+    throw new Error('Confira o JSON: ' + at.filter(Boolean).join(', ') + ' ' + why + '.')
+  }
+  const found = result.data
+  const episodes: Episode[] = ('episodes' in found ? (found as z.infer<typeof whole>).episodes : [found as z.infer<typeof single>]).map(
+    ({ title, memory, scenes }) => ({ title, memory, scenes, idea: '' }),
+  )
+  // Quem fala sem estar na lista também entra no elenco.
+  const speakers = episodes.flatMap((e) => e.scenes.map((s) => s.who ?? '')).filter((n) => n && n !== 'N')
+  let actors = found.actors.reduce<Actor[]>((cast, a) => describe(cast, a.name, a.look, a.voice), [])
+  actors = speakers.reduce((cast, n) => describe(cast, n), actors)
+  return { all, name: found.series ?? '', visual: found.visual, kind: found.kind, actors, episodes }
+}
 export function brief(s: Series, index: number) {
   const e = s.episodes[index]
   return [

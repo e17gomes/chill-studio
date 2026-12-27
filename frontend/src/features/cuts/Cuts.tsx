@@ -15,7 +15,7 @@ import {
   Captions,
   Frame,
 } from 'lucide-react'
-import { api, client, error } from '../../lib/api'
+import { api, client, error, starting } from '../../lib/api'
 import { config, defaults, styles, type Config } from './styles'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -200,12 +200,13 @@ export default function Cuts() {
     for (const [k, x] of Object.entries(data)) body.append(k, String(x))
     if (file) body.append('file', file)
     try {
-      await api('/criar', body)
+      await starting(async () => {
+        await api('/criar', body)
+        await client.invalidateQueries({ queryKey: ['projetos'] })
+      })
       reset({ ...data, url: '', start: '', end: '' })
       select()
       open('video')
-      await client.invalidateQueries({ queryKey: ['projetos'] })
-      toast.success('Projeto adicionado à biblioteca.')
     } catch (e) {
       error(e)
     }
@@ -303,20 +304,20 @@ export default function Cuts() {
           </TabsList>
           <TabsContent value="video">
             <div className="pathChoice" role="group" aria-label="Seleção de trechos">
-              <button
+              <Button variant="ghost"
                 type="button"
                 aria-pressed={v.mode === 'auto'}
                 onClick={() => setValue('mode', 'auto')}
               >
                 Melhores momentos
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost"
                 type="button"
                 aria-pressed={v.mode === 'manual'}
                 onClick={() => setValue('mode', 'manual')}
               >
                 Trecho exato
-              </button>
+              </Button>
             </div>
             <small>
               {v.mode === 'auto'

@@ -4,7 +4,7 @@ import base64, tempfile, shutil, traceback
 from pathlib import Path
 from flask import request, abort, send_file
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import palco, visual
+from backend.criacoes import palco, visual, gabarito
 from backend.criacoes.palco import captions
 
 FREE_MODELS={
@@ -139,6 +139,9 @@ def install(app,base,pool):
             data=dict(version=data['version']+1,series=j['series'])
             store.save(db,data)
             return dict(version=data['version'])
+
+    @app.get('/api/diretor/gabarito')
+    def template():return dict(texto=gabarito.texto())
 
     @app.post('/api/diretor/ia')
     def generate():
