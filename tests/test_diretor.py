@@ -1,64 +1,131 @@
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
-import subprocess, threading, json
+import subprocess, sys, threading, json
 from unittest.mock import patch
 from flask import Flask
 from waitress import create_server
 from playwright.sync_api import sync_playwright
 from backend import studio
+from backend.biblioteca.catalog import Catalog
 from backend.criacoes import diretor
 
+SCRIPT='''[Cozinha azul à noite] Lia entra correndo. Câmera aproxima.
+Lia (com medo): Tem alguém lá fora!
+Nico: Deixa comigo.
+[Floresta com vagalumes]
+N: Ninguém dormiu naquela noite.
+Zuri: Eu dormi.'''
+
+# A interface só fala com o app pelo IPC do Tauri; aqui ele vira HTTP no servidor de teste.
+BRIDGE='''window.__TAURI_INTERNALS__={convertFileSrc:p=>p,invoke:async(cmd,{payload}={})=>{
+ if(cmd!=='studio')return null
+ if(payload.route.startsWith('/video/'))return payload.route
+ const r=await fetch(payload.route,{method:'body' in payload&&payload.body!==undefined?'POST':'GET',headers:{'Content-Type':'application/json',Accept:'application/json'},body:payload.body===undefined?undefined:JSON.stringify(payload.body)})
+ const j=await r.json().catch(()=>({}))
+ if(!r.ok)throw j.error||'Falha '+r.status+' '+payload.route
+ return j}}'''
+
+def fake_render(p):
+    out=p/'saida/clips';out.mkdir(parents=True)
+    subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=red:s=180x320:r=24','-t','1','-pix_fmt','yuv420p',str(out/'episodio.mp4')],check=True)
+    (p/'estado').write_text('Pronto')
+
+def legacy(client,base):
+    """Séries antigas com MP4 importado continuam montáveis pela API."""
+    clips=[]
+    for i in range(2):
+        cmd=['ffmpeg','-v','error','-f','lavfi','-i',f'color=c={"red" if i else "blue"}:s=180x320:r=24']
+        if i:cmd+=['-f','lavfi','-i','sine=frequency=440']
+        subprocess.run(cmd+['-t','1','-pix_fmt','yuv420p',str(base/f'{i}.mp4')],check=True)
+        clips.append(client.post('/api/diretor/clipe',data={'file':(base/f'{i}.mp4').open('rb')}).get_json()['clip'])
+    r=client.post('/api/diretor/montar',json=dict(titulo='Antigo',nicho='novelas',subs=True,scenes=[dict(clip=c,approved=True,seconds=4,line='Teste') for c in clips]))
+    return r.get_json()['id']
+
 def test():
-    with TemporaryDirectory() as d, ThreadPoolExecutor(1) as pool, patch.object(studio,'jobs',Path(d)/'projetos'):
+    shots=sys.argv[1] if len(sys.argv)>1 else None
+    jpg=subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=teal:s=432x768','-frames:v','1','-f','mjpeg','-'],capture_output=True,check=True).stdout
+    with TemporaryDirectory() as d, ThreadPoolExecutor(1) as pool, patch.object(studio,'jobs',Path(d)/'projetos'), patch.object(studio,'store',Catalog(Path(d))), \
+         patch.object(diretor.palco,'quadro',return_value=jpg) as frame, patch.object(diretor.palco,'render',fake_render):
         base=Path(d)
         studio.jobs.mkdir()
         app=Flask('test')
         diretor.install(app,base,pool)
         for route,func in [('/criacoes',studio.home),('/assets/<path:name>',studio.asset),('/lista',studio.listing),('/video/<i>/<name>',studio.video)]:
             app.add_url_rule(route,view_func=func)
-        for i in range(2):
-            cmd=['ffmpeg','-v','error','-f','lavfi','-i',f'color=c={"red" if i else "blue"}:s=180x320:r=24']
-            if i: cmd+=['-f','lavfi','-i','sine=frequency=440']
-            subprocess.run(cmd+['-t','1','-pix_fmt','yuv420p',str(base/f'{i}.mp4')],check=True)
+        client=app.test_client()
+        actor=dict(name='Mia',look='gata')
+        for bad in (dict(actors=[]),dict(scenes=[]),dict(scenes=[{}]*101),dict(scenes=[dict(seconds=5)]),dict(scenes=[dict(line='x'*301)]),dict(titulo=''),dict(nicho='chill'),dict(scenes=[dict(line='...')]),dict(actors=[dict(name='x',look='y'*2001)])):
+            assert client.post('/api/diretor/gerar',json=dict(dict(titulo='T',nicho='animacoes',actors=[actor],scenes=[{}]),**bad)).status_code==400,bad
+        assert client.post('/api/diretor/previa',json=dict(actors=[actor],scenes=[{}],index=1)).status_code==400
+        full=dict(titulo='Longo',nicho='animacoes',actors=[dict(actor,look='gata roxa '*200)]*20,scenes=[dict(line='Oi')]*100)
+        with patch.object(pool,'submit'):assert client.post('/api/diretor/gerar',json=full).status_code==200
+        old=legacy(client,base)
         server=create_server(app,host='127.0.0.1',port=0)
         threading.Thread(target=server.run,daemon=True).start()
         try:
             with sync_playwright() as pw:
                 browser=pw.chromium.launch(channel='chrome',headless=True)
                 p=browser.new_page(viewport={'width':390,'height':820})
-                p.set_default_timeout(25000)
-                p.on('pageerror',lambda e:print(e))
+                p.set_default_timeout(12000)
+                errors=[]
+                p.add_init_script(BRIDGE)
+                p.on('pageerror',lambda e:errors.append(str(e)))
                 p.goto(f'http://127.0.0.1:{server.effective_port}/criacoes')
-                def click(t):p.get_by_text(t,exact=True).first.click()
-                click('3D local')
-                click('Carregar exemplo')
-                click('Diretor · por cenas')
+                def click(t):p.get_by_role('button',name=t,exact=True).first.click()
+                def shot(n):
+                    if shots:p.locator('.director').screenshot(path=f'{shots}/{n}.png')
                 p.locator('.seriesPicker summary').click()
                 click('+ Infantil')
+                # Personagem descrito e criado dentro do app
+                p.locator('.director details summary').filter(has_text='Lia').click()
+                p.get_by_label('Como é este personagem?').first.fill('Coelha branca de vestido amarelo')
+                click('Criar personagem')
+                p.get_by_text('Entendi: coelho').wait_for()
+                assert frame.call_args.args[0]['elenco'][0]['roupa_cor']=='ffd034'
+                shot('elenco')
+                # Roteiro em texto vira cenas
                 p.locator('[data-step=roteiro]').click()
-                click('Importar')
-                p.locator('.director textarea[placeholder]').first.fill('Uma ponte.')
-                p.get_by_label('Resposta JSON').fill(json.dumps(dict(title='Demo',memory='Mapa',scenes=[dict(action='Zoom',line='Teste',seconds=4)]*2)))
-                click('Importar roteiro')
-                for i in range(2):
-                    p.locator('.director button').filter(has_text=f'Cena {i+1}').first.click()
-                    p.locator('.director input[type=file]').first.set_input_files(base/f'{i}.mp4')
-                    p.get_by_text('Aprovar cena').first.click()
+                click('Escrever')
+                p.get_by_label('Roteiro',exact=True).last.fill(SCRIPT)
+                p.get_by_label('Título').fill('Demo')
+                shot('roteiro')
+                click('Transformar em cenas')
+                p.locator('.director .scenes button').filter(has_text='Cena 4').wait_for()
+                assert p.locator('.director .scenes button').count()==5
+                click('Ver esta cena')
+                p.get_by_text('fala: Lia').wait_for()
+                shot('cenas')
+                p.get_by_role('combobox',name='Movimento').click()
+                p.get_by_role('option',name='Pula').click()
+                assert p.locator('.shot').count()==0,'prévia antiga deveria sumir'
                 assert p.evaluate('document.documentElement.scrollWidth')<=390
+                # Renomear leva junto as cenas
+                p.locator('[data-step=elenco]').click()
+                p.locator('.director details summary').filter(has_text='Lia').click()
+                name=p.get_by_label('Personagem',exact=True).first
+                name.fill('Luna');name.blur()
                 p.locator('[data-step=montar]').click()
-                click('Montar episódio')
+                shot('gerar')
+                click('Gerar episódio')
                 p.get_by_role('button',name='Abrir projeto Demo').click(timeout=75000)
                 p.locator('.clip video').wait_for(timeout=75000)
-                path=next(studio.jobs.glob('*/saida/clips/episodio.mp4'))
-                duration,audio=diretor.probe(path)
-                assert audio and 1.9<duration<2.2
+                job=next(json.loads(f.read_text(encoding='utf8')) for f in studio.jobs.glob('*/roteiro.json') if '"Demo"' in f.read_text(encoding='utf8'))
+                assert [a['nome'] for a in job['elenco']]==['Luna','Nico','Zuri']
+                assert [l['nome'] for l in job['lugares']]==['cozinha','floresta']
+                c=job['cenas']
+                assert [x['who'] for x in c]==[0,1,-1,2] and [x['lugar'] for x in c]==[0,0,1,1]
+                assert c[0]['moves']['0']=='pula' and c[0]['moods']['0']=='medo' and c[0]['camera']=='aproxima'
                 p.reload()
                 p.locator('.director').wait_for()
-                assert len(json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series'])==2
+                saved=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
+                assert len(saved)==2 and saved[1]['actors'][0]['name']=='Luna'
+                assert not errors,errors
                 browser.close()
-                print('OK',duration,audio)
+            pool.submit(lambda:None).result()
+            duration,audio=diretor.probe(studio.jobs/old/'saida/clips/episodio.mp4')
+            assert audio and 1.9<duration<2.2
+            print('OK')
         finally:
             server.close()
 if __name__=='__main__':test()
-

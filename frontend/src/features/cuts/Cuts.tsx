@@ -16,83 +16,17 @@ import {
   Frame,
 } from 'lucide-react'
 import { api, client, error } from '../../lib/api'
+import { config, defaults, styles, type Config } from './styles'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
 import { Badge } from '../../components/ui/badge'
 import { Slider } from '../../components/ui/slider'
 import { Switch } from '../../components/ui/switch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '../../components/ui/accordion'
 
-const rgb = z.string().regex(/^#[0-9a-f]{6}$/i)
-const config = z.object({
-  aspect: z.enum(['9:16', '4:5', '1:1']),
-  frame: z.enum(['face', 'blur', 'split']),
-  camera: z.enum(['left', 'right']),
-  share: z.number().min(25).max(55),
-  style: z.enum(['green', 'off']),
-  preset: z.enum(['bold', 'minimal', 'boxed']),
-  font: z.enum(['Arial', 'Impact', 'Verdana', 'Georgia']),
-  size: z.number().min(40).max(110),
-  position: z.number().min(15).max(82),
-  words: z.number().min(1).max(6),
-  outline: z.number().min(0).max(12),
-  accent: rgb,
-  color: rgb,
-  karaoke: z.boolean(),
-  upper: z.boolean(),
-  normalize: z.boolean(),
-  zoom: z.boolean(),
-  tighten: z.boolean(),
-  pause: z.number().min(20).max(150),
-  filtro: z.enum(['mute', 'mask', 'off']),
-  n: z.number().int().min(1).max(10),
-  lo: z.number().int().min(5).max(180),
-  hi: z.number().int().min(5).max(180),
-})
-type Config = z.infer<typeof config>
-const defaults: Config = {
-  aspect: '9:16',
-  frame: 'face',
-  camera: 'left',
-  share: 35,
-  style: 'green',
-  preset: 'bold',
-  font: 'Arial',
-  size: 82,
-  position: 58,
-  words: 3,
-  outline: 7,
-  accent: '#72ff26',
-  color: '#ffffff',
-  karaoke: true,
-  upper: true,
-  normalize: true,
-  zoom: false,
-  tighten: true,
-  pause: 45,
-  filtro: 'mute',
-  n: 3,
-  lo: 20,
-  hi: 50,
-}
-const styles: Record<string, Partial<Config>> = {
-  Chill: {},
-  Podcast: { position: 65, accent: '#ffcf32', words: 4, size: 74 },
-  Minimalista: {
-    preset: 'minimal',
-    position: 72,
-    size: 56,
-    outline: 2,
-    upper: false,
-    karaoke: false,
-    words: 5,
-    frame: 'blur',
-    tighten: false,
-  },
-  Gameplay: { preset: 'boxed', frame: 'split', size: 65, accent: '#65ecff', position: 43, zoom: true },
-}
 const storage = 'chill.cuts.v1'
 function saved() {
   try {
@@ -109,7 +43,7 @@ const stamp = z
   .trim()
   .regex(/^(?:\d{1,5}(?::[0-5]\d){0,2})?$/, 'Use segundos, mm:ss ou hh:mm:ss.')
 const schema = config
-  .extend({ mode: z.enum(['auto', 'manual']), start: stamp, end: stamp, url: z.string().trim() })
+  .extend({ mode: z.enum(['auto', 'manual']), revisar: z.boolean(), start: stamp, end: stamp, url: z.string().trim() })
   .refine((x) => x.lo <= x.hi, { path: ['lo'], message: 'A duração mínima excede a máxima.' })
   .refine(
     (x) =>
@@ -195,6 +129,7 @@ function Preview({ v, file, move }: { v: Values; file?: File; move: (value: numb
 export default function Cuts() {
   const input = useRef<HTMLInputElement>(null)
   const [file, pick] = useState<File>()
+  const [styleName, setStyleName] = useState('')
   const [tab, open] = useState('video')
   const {
     register,
@@ -206,7 +141,7 @@ export default function Cuts() {
     formState: { errors, isSubmitting },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { ...saved(), url: '', mode: 'auto', start: '', end: '' },
+    defaultValues: { ...saved(), url: '', mode: 'auto', revisar: false, start: '', end: '' },
   })
   const v = watch()
   function apply(c: Config) {
@@ -219,7 +154,7 @@ export default function Cuts() {
     pick(f)
     if (f) setValue('url', '')
   }
-  function toggle(k: 'upper' | 'karaoke' | 'zoom' | 'normalize' | 'tighten', label: string) {
+  function toggle(k: 'upper' | 'karaoke' | 'zoom' | 'normalize' | 'tighten' | 'revisar', label: string) {
     return (
       <div className="toggle">
         {label}
@@ -318,35 +253,37 @@ export default function Cuts() {
           </label>
         )}
         <div className="line">
-          <strong>2. Escolha o estilo</strong>
+          <strong>2. Estilo do vídeo</strong>
           <Button variant="ghost" type="button" size="sm" onClick={() => apply(saved())}>
-            <RotateCcw />
-            Meu padrão
+            <RotateCcw /> Meu padrão
           </Button>
         </div>
-        <div className="styles">
-          {Object.entries(styles).map(([name, c]) => (
-            <Button
-              key={name}
-              variant="secondary"
-              type="button"
-              size="sm"
-              onClick={() => {
-                apply({
-                  ...defaults,
-                  ...c,
-                  n: v.n,
-                  lo: v.lo,
-                  hi: v.hi,
-                  filtro: v.filtro,
-                  aspect: v.aspect,
-                })
-                toast.success('Estilo ' + name + ' aplicado.')
-              }}
-            >
-              {name}
-            </Button>
-          ))}
+        <div className="stylePicker">
+          <Select value={styleName} onValueChange={(name) => {
+            const custom = JSON.parse(localStorage.getItem('chill.styles') || '{}') as Record<string, Partial<Config>>
+            const preset = {...styles, ...custom}[name]
+            if (!preset) return
+            apply({...defaults,...preset,n:v.n,lo:v.lo,hi:v.hi,filtro:v.filtro,aspect:v.aspect})
+            setStyleName(name)
+            toast.success('Estilo ' + name + ' aplicado.')
+          }}>
+            <SelectTrigger aria-label="Estilo do vídeo"><SelectValue placeholder="Escolha um estilo" /></SelectTrigger>
+            <SelectContent>
+              {Object.keys(styles).map((name)=><SelectItem key={name} value={name}>{name}</SelectItem>)}
+              {Object.keys(JSON.parse(localStorage.getItem('chill.styles') || '{}') as Record<string,Partial<Config>>).map((name)=><SelectItem key={name} value={name}>{name} · salvo</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <div className="saveStyle">
+            <Input aria-label="Nome do estilo" placeholder="Nome do estilo" value={styleName.startsWith('novo:')?styleName.slice(5):''} onChange={e=>setStyleName('novo:'+e.target.value)} />
+            <Button type="button" variant="secondary" disabled={!styleName.startsWith('novo:')||!styleName.slice(5).trim()} onClick={()=>{
+              const name=styleName.slice(5).trim().slice(0,32)
+              const custom=JSON.parse(localStorage.getItem('chill.styles')||'{}') as Record<string,Partial<Config>>
+              custom[name]=Object.fromEntries(Object.entries(v).filter(([key])=>key!=='url')) as Partial<Config>
+              localStorage.setItem('chill.styles',JSON.stringify(custom))
+              setStyleName(name)
+              toast.success('Estilo salvo.')
+            }}>Salvar estilo</Button>
+          </div>
         </div>
         <strong className="formSection">3. Ajuste os cortes</strong>
         <Tabs value={tab} onValueChange={open}>
@@ -387,21 +324,49 @@ export default function Cuts() {
                 : 'Defina onde seu único corte começa e termina.'}
             </small>
             {v.mode === 'auto' && (
-              <div className="grid grid-cols-3 gap-3">
-                {(['n', 'lo', 'hi'] as const).map((k, i) => (
-                  <label key={k}>
-                    {['Cortes', 'Mín. (s)', 'Máx. (s)'][i]}
-                    <Input
-                      type="number"
-                      min={i ? 5 : 1}
-                      max={i ? 180 : 10}
-                      required
-                      {...register(k, { valueAsNumber: true })}
+              <div className="durationControl">
+                <div className="durationHeading"><span>Duração dos cortes</span><strong>{v.lo}–{v.hi} s</strong></div>
+                <Controller
+                  control={control}
+                  name="lo"
+                  render={({ field: minField }) => (
+                    <Controller
+                      control={control}
+                      name="hi"
+                      render={({ field: maxField }) => (
+                        <Slider
+                          aria-label="Faixa de duração dos cortes em segundos"
+                          min={5}
+                          max={180}
+                          step={5}
+                          minStepsBetweenThumbs={1}
+                          value={[minField.value, maxField.value]}
+                          onValueChange={([lo, hi]) => {
+                            minField.onChange(lo)
+                            maxField.onChange(hi)
+                          }}
+                        />
+                      )}
                     />
-                  </label>
-                ))}
+                  )}
+                />
+                <div className="durationEnds"><span>5 s</span><span>3 min</span></div>
+                <div className="durationCount">
+                  <span>Quantidade</span>
+                  <Controller
+                    control={control}
+                    name="n"
+                    render={({ field }) => (
+                      <Select value={String(field.value)} onValueChange={(x) => field.onChange(Number(x))}>
+                        <SelectTrigger aria-label="Quantidade de cortes"><SelectValue /></SelectTrigger>
+                        <SelectContent>{Array.from({ length: 10 }, (_, i) => <SelectItem key={i + 1} value={String(i + 1)}>{i + 1} {i === 0 ? 'corte' : 'cortes'}</SelectItem>)}</SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
               </div>
             )}
+            {v.mode === 'auto' && toggle('revisar', 'Revisar antes de renderizar')}
             <div className="grid grid-cols-2 gap-3">
               <label>
                 Início
@@ -456,12 +421,19 @@ export default function Cuts() {
                         { value: 'face', label: 'Seguir rosto' },
                         { value: 'blur', label: 'Fundo desfocado' },
                         { value: 'split', label: 'Tela dividida' },
+                        { value: 'interview', label: 'Entrevista' },
                       ]}
                     />
                   )}
                 />
               </label>
             </div>
+            {v.frame === 'interview' && (
+              <small>
+                Para duas pessoas lado a lado: mostra quem fala, a dupla ou o quadro inteiro. Para corrigir por
+                trecho, ative a revisão.
+              </small>
+            )}
             {v.frame === 'split' && (
               <>
                 <label>
@@ -617,7 +589,13 @@ export default function Cuts() {
           </Button>
           <Button disabled={isSubmitting}>
             <Scissors />
-            {isSubmitting ? 'Enviando…' : v.mode === 'manual' ? 'Gerar trecho' : 'Gerar cortes'}
+            {isSubmitting
+              ? 'Enviando…'
+              : v.mode === 'manual'
+                ? 'Gerar trecho'
+                : v.revisar
+                  ? 'Preparar revisão'
+                  : 'Gerar cortes'}
           </Button>
         </div>
       </form>

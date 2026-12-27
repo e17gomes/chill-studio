@@ -2,7 +2,7 @@ import {ask} from '../../components/Confirmation'
 import {ProjectIcon} from './ProjectIcon'
 import {native} from '../../lib/native'
 import {Media} from '../../components/Media'
-import { ArrowLeft, ChevronRight, Search, Star, X } from 'lucide-react'
+import { ArrowLeft, Captions, ChevronRight, Image as ImageIcon, Search, Star, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -10,15 +10,27 @@ import { Download, Trash2, CalendarPlus, RotateCcw, FolderOpen, Film, LoaderCirc
 import { api, client, discard, error, path, restore, update, type Project, type Waste } from '../../lib/api'
 import { toast } from 'sonner'
 import { Badge } from '../../components/ui/badge'
+import { finished, useProjects } from './useProjects'
+import { CaptionEditor } from './CaptionEditor'
+import { CoverEditor } from './CoverEditor'
+import { ReviewProject } from '../cuts/ReviewProject'
 import { ScrollArea } from '../../components/ui/scroll-area'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 
-const finished = ['Pronto', 'Erro', 'Sem cortes', 'Interrompido']
 const tones: Record<string, string> = {
   Pronto: 'ok',
+  'Aguardando revisão': 'alerta',
   Erro: 'erro',
   'Sem cortes': 'alerta',
   Interrompido: 'alerta',
+}
+const cutSteps=[['download','Baixando'],['loudness','Analisando áudio'],['transcribe','Transcrevendo'],['signals','Escolhendo trechos'],['render','Renderizando'],['qa','Verificando']]
+const creationSteps=[['Carregando vozes','Preparando falas'],['Renderizando em 3D','Renderizando animação'],['Adicionando legendas','Sincronizando legendas']]
+function ProgressChecklist({project:p}:{project:Project}){
+ const sequence=p.tipo==='criacao'?creationSteps:cutSteps
+ const progress=p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
+ const active=p.tipo==='criacao'?Math.max(0,sequence.findIndex(([key])=>p.estado.includes(key))):Math.max(0,sequence.findIndex(([key])=>progress?.[1]===key))
+ return <ol className="processChecklist" aria-label={'Etapas: '+p.estado}>{sequence.map(([key,label],i)=><li key={key} data-state={i<active?'done':i===active?'current':'upcoming'}><i aria-hidden="true">{i<active?'✓':i===active?'•':''}</i><span>{label}</span>{i===active&&progress&&<b>{Math.round(Number(progress[2]))}%</b>}</li>)}</ol>
 }
 const steps: Record<string, string> = {
   loudness: 'Analisando áudio',
@@ -34,6 +46,7 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
     src = path(p, name)
   const go = useNavigate()
   const [busy, setBusy] = useState(false)
+  const [editor, edit] = useState<'legendas' | 'capa'>()
   async function draft() {
     setBusy(true)
     try {
@@ -57,6 +70,16 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
           <button className="primary" disabled={busy} onClick={draft}>
             <CalendarPlus />
             Salvar na fila
+          </button>
+          {p.tipo === 'corte' && (
+            <button className="secondary" aria-haspopup="dialog" onClick={() => edit('legendas')}>
+              <Captions />
+              Editar legendas
+            </button>
+          )}
+          <button className="secondary" aria-haspopup="dialog" onClick={() => edit('capa')}>
+            <ImageIcon />
+            Capa
           </button>
           <button
             className="secondary"
@@ -82,6 +105,8 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
           </button>
         </div>
       </div>
+      {editor === 'legendas' && <CaptionEditor project={p} name={name} close={() => edit(undefined)} />}
+      {editor === 'capa' && <CoverEditor project={p} name={name} close={() => edit(undefined)} />}
     </div>
   )
 }
@@ -105,11 +130,7 @@ function Clips({ project }: { project: Project }) {
 
 export function Library() {
   const [tab, setTab] = useState('todos')
-  const { data, isError } = useQuery({
-    queryKey: ['projetos'],
-    queryFn: () => api<Project[]>('/lista'),
-    refetchInterval: (q) => (q.state.data?.some((p) => !finished.includes(p.estado)) ? 3000 : false),
-  })
+  const { data, isError } = useProjects()
   const groups = [
     { id: 'todos', label: 'Todos', projects: data },
     { id: 'corte', label: 'Cortes', projects: data?.filter((p) => p.tipo === 'corte') },
@@ -234,6 +255,7 @@ export function Library() {
                                 </span>
                               </small>
                             </span>
+                            {!finished.includes(p.estado) && <ProgressChecklist project={p} />}
                             <ChevronRight />
                           </button>
                           <button
@@ -306,6 +328,8 @@ export function Library() {
                   </div>
                   {p.estado === 'Pronto' ? (
                     <Clips project={p} />
+                  ) : p.estado === 'Aguardando revisão' ? (
+                    <ReviewProject project={p} />
                   ) : (
                     <>
                       <p className="mt-3">

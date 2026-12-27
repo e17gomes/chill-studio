@@ -176,7 +176,7 @@
   font-size: 13px;
 }
 .director .line [role='combobox'] {
-  width: 92px;
+  width: 132px;
   margin: 0 0 0 auto;
 }
 .director details,
@@ -237,6 +237,41 @@
 }
 .director .line h2 {
   margin: 0;
+}
+.director .shot {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.director .shot img {
+  max-height: 440px;
+  max-width: 100%;
+  border-radius: 10px;
+}
+.director .shot figcaption {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.director .scenes small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.director .present {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.director .present legend {
+  font-size: 13px;
+  margin-bottom: 4px;
 }
 @media (max-width: 520px) {
   .director.panel {

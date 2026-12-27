@@ -1,12 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod importacoes;
+mod monitor;
+
+use importacoes::Imports;
+use monitor::watch_jobs;
 use std::{
-    collections::HashMap,
-    fs,
     io::Write,
-    
     os::windows::process::CommandExt,
-    path::PathBuf,
     process::{Child, Command, Stdio},
     sync::Mutex,
     thread::sleep,
@@ -18,7 +19,6 @@ use tauri::{
     webview::NewWindowResponse,
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 include!("worker.rs");
@@ -40,53 +40,20 @@ fn is_local(url: &Url) -> bool {
     url.scheme()=="http" && url.host_str()==Some("tauri.localhost") && url.port().is_none()
 }
 
-// Observe local job status without polling the API or sending media to the webview.
-fn watch_jobs(app: AppHandle, jobs: PathBuf) {
-    std::thread::spawn(move || {
-        let mut previous = HashMap::new();
-        loop {
-            let mut current = HashMap::new();
-            if let Ok(entries) = fs::read_dir(&jobs) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    let Ok(state) = fs::read_to_string(path.join("estado")) else {
-                        continue;
-                    };
-                    if state.is_empty() {
-                        continue;
-                    }
-                    let finished = matches!(state.as_str(), "Pronto" | "Erro" | "Sem cortes");
-                    if finished && previous.get(&path).copied() == Some(false) {
-                        let body = match state.as_str() {
-                            "Pronto" => "Projeto pronto na biblioteca.",
-                            "Erro" => "Erro ao processar. Confira o projeto na biblioteca.",
-                            _ => "Processamento concluído sem cortes.",
-                        };
-                        let _ = app
-                            .notification()
-                            .builder()
-                            .title("Chill Studio")
-                            .body(body)
-                            .show();
-                    }
-                    current.insert(path, finished);
-                }
-                previous = current;
-            }
-            sleep(Duration::from_secs(6));
-        }
-    });
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
-        .invoke_handler(tauri::generate_handler![studio])
+        .invoke_handler(tauri::generate_handler![studio, importacoes::iniciar, importacoes::bloco, importacoes::cancelar])
         .setup(|app| {
             let handle = app.handle().clone();
             app.manage(Server(Mutex::new(None)));
+            app.manage(Imports::new(std::env::current_exe()?.with_file_name("importacoes")));
+            let staging = handle.clone();
+            std::thread::spawn(move || {
+                staging.state::<Imports>().watch();
+            });
             idle_monitor(handle.clone());
             let (nav, new_win) = (handle.clone(), handle.clone());
             let test = std::env::args().any(|arg| arg == "--self-test");

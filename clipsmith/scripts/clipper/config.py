@@ -123,8 +123,8 @@ def load_config(cwd: Path | None = None, campaign: str | None = None,
             raise ClipperError(f"captions.preset must be bold, minimal or boxed (got {preset!r}).")
         cfg["captions"] = deep_merge(deep_merge(captions, CAPTION_PRESETS[preset]), explicit_captions)
     cfg["aspect"] = normalize_aspect(cfg.get("aspect"))
-    if cfg.get("reframe") not in ("face", "blur", "split"):
-        raise ClipperError(f"reframe must be face, blur or split (got {cfg.get('reframe')!r}).")
+    if cfg.get("reframe") not in ("face", "blur", "split", "interview"):
+        raise ClipperError(f"reframe must be face, blur, split or interview (got {cfg.get('reframe')!r}).")
     if float(cfg["min_seconds"]) > float(cfg["max_seconds"]):
         cfg["min_seconds"], cfg["max_seconds"] = cfg["max_seconds"], cfg["min_seconds"]
     return cfg

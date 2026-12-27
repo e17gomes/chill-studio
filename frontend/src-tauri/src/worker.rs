@@ -16,7 +16,9 @@ fn start_worker() -> Result<Worker,String> {
 
 #[tauri::command]
 async fn studio(app:AppHandle, mut payload:Value)->Result<Value,String>{
-    tauri::async_runtime::spawn_blocking(move || {
+    let token=app.state::<Imports>().claim(&mut payload)?;
+    let handle=app.clone();
+    let result=tauri::async_runtime::spawn_blocking(move || -> Result<Value,String> {
         if payload["download"].as_bool()==Some(true){
             payload["destination"]=Value::String(app.path().download_dir().map_err(|e|e.to_string())?.to_string_lossy().into_owned());
         } else if let Some(obj)=payload.as_object_mut(){obj.remove("destination");}
@@ -39,12 +41,16 @@ async fn studio(app:AppHandle, mut payload:Value)->Result<Value,String>{
         }
         if let Some(err)=reply["error"].as_str(){return Err(err.to_owned());}
         Ok(reply["data"].clone())
-    }).await.map_err(|e|e.to_string())?
+    }).await.map_err(|e|e.to_string()).and_then(|reply|reply);
+    // Success or failure, the staged copy is no longer needed.
+    if let Some(id)=token {handle.state::<Imports>().cancel(&id);}
+    result
 }
 
 fn idle_monitor(app:AppHandle){
     std::thread::spawn(move || loop {
         sleep(Duration::from_secs(15));
+        if app.state::<Imports>().busy(){continue}
         let state=app.state::<Server>();
         let Ok(mut slot)=state.0.try_lock() else {continue};
         let Some(w)=slot.as_mut() else {continue};

@@ -1,0 +1,9 @@
+.review { display: grid; gap: 12px; }
+.reviewItem { display: grid; gap: 8px; padding: 14px; }
+.reviewRow { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.reviewRow label { display: grid; gap: 4px; min-width: 110px; }
+.reviewHead { align-items: center; }
+.reviewSpeech { max-height: 6.5em; overflow-y: auto; margin: 0; }
+.reviewWarn { color: #ffcf32; }
+.reviewFraming { display: grid; gap: 8px; justify-items: start; border-top: 1px solid #343940; padding-top: 8px; }
+.reviewVideo { width: 100%; max-height: 420px; border-radius: 10px; background: #000; }

@@ -1,5 +1,4 @@
 import {ask} from '../../components/Confirmation'
-import {Media} from '../../components/Media'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -8,13 +7,16 @@ import { CircleCheck, Circle } from 'lucide-react'
 import { Choice } from '../../components/Choice'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import {
-  brief,
+  cameras,
   episode,
   instruction,
+  moods,
+  moves,
   outline,
+  readScript,
   schema,
   series,
-  styles,
+  type Actor,
   type Book,
   type Episode,
   type Scene,
@@ -23,6 +25,8 @@ import {
 import './director.css'
 
 const root = '/api/diretor'
+type Shot = { image: string; lido: string }
+const blank = (): Scene => ({ action: '', line: '', seconds: 0 })
 async function copy(value: string) {
   try {
     await navigator.clipboard.writeText(value)
@@ -66,7 +70,11 @@ function Editor({ initial }: { initial: Book }) {
   const [cur, setCur] = useState(0)
   const at = Math.min(cur, scenes.length - 1)
   const c: Scene | undefined = scenes[at]
-  const approved = scenes.filter((c) => c.approved && c.clip).length
+  // A chave é o próprio conteúdo: mudou a descrição, a imagem antiga deixa de valer.
+  const [shots, setShots] = useState<Record<string, Shot>>({})
+  const actorKey = (a: Actor) => JSON.stringify([a.name, a.look, a.voice])
+  const sceneKey = JSON.stringify([s.actors, scenes.slice(0, at + 1)])
+  const ready = !!e.title.trim() && scenes.length > 0
   function go(next: string) {
     setStep(next)
     // O botão clicado sai da tela com a etapa; o foco segue para a aba aberta.
@@ -95,7 +103,7 @@ function Editor({ initial }: { initial: Book }) {
     change({ episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)) })
   }
   function scene(i: number, p: Partial<Scene>) {
-    update({ scenes: scenes.map((v, k) => (i === k ? { ...v, approved: false, ...p } : v)) })
+    update({ scenes: scenes.map((v, k) => (i === k ? { ...v, ...p } : v)) })
   }
   async function save(next = all) {
     const result = await api<{ version: number }>(root, { version, series: next })
@@ -113,9 +121,42 @@ function Editor({ initial }: { initial: Book }) {
       setBusy('')
     }
   }
-  async function replace(p: Partial<Episode>) {
-    if (scenes.length && !(await ask('Substituir as cenas e desvincular os clipes deste episódio?','Substituir cenas'))) return
-    update(p)
+  async function shoot(key: string, route: string, body: unknown) {
+    const shot = await api<Shot>(root + route, body)
+    setShots((old) => ({ ...old, [key]: shot }))
+  }
+  function rename(i: number, name: string) {
+    const old = s.actors[i].name
+    if (!name || name === old) return
+    if (s.actors.some((a, k) => k !== i && a.name.toLowerCase() === name.toLowerCase())) {
+      toast.error('Já existe um personagem com esse nome.')
+      return
+    }
+    const word = new RegExp(
+      '(?<![\\p{L}\\d])' + old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])',
+      'gu',
+    )
+    change({
+      actors: s.actors.map((a, k) => (k === i ? { ...a, name } : a)),
+      episodes: s.episodes.map((ep) => ({
+        ...ep,
+        scenes: ep.scenes.map((c) => ({
+          ...c,
+          action: c.action.replace(word, () => name),
+          who: c.who === old ? name : c.who,
+          cast: c.cast?.map((n) => (n === old ? name : n)),
+        })),
+      })),
+    })
+  }
+  async function replace({ actors = [], ...p }: Partial<Episode> & { actors?: Actor[] }) {
+    if (scenes.length && !(await ask('Substituir as cenas deste episódio?','Substituir cenas'))) return
+    const fresh = actors.filter((a) => !s.actors.some((b) => b.name.toLowerCase() === a.name.toLowerCase()))
+    change({
+      actors: [...s.actors, ...fresh].slice(0, 20),
+      episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)),
+    })
+    if (fresh.length) toast.message('Novos no elenco: ' + fresh.map((a) => a.name).join(', '))
     reset()
     go('cenas')
   }
@@ -132,22 +173,13 @@ function Editor({ initial }: { initial: Book }) {
         ),
       )
     } catch {
-      toast.error('Confira o JSON. Use title, memory e scenes com action, line e seconds de 4, 6 ou 8.')
+      toast.error('Confira o JSON. Use title, memory e scenes com action e line.')
     }
   }
   function add(kids: boolean) {
     edit([...all, series(kids)], all.length, 0)
     reset()
     setStep('elenco')
-  }
-  async function upload(i: number, f: File) {
-    const body = new FormData()
-    body.append('file', f)
-    const result = await api<Partial<Scene>>(root + '/clipe', body)
-    const next = structuredClone(all)
-    Object.assign(next[index].episodes[num].scenes[i], result, { approved: false })
-    edit(next)
-    await save(next)
   }
   const opts = (items: string[]) => items.map((label, i) => ({ label, value: String(i) }))
   return (
@@ -237,13 +269,11 @@ function Editor({ initial }: { initial: Book }) {
           <TabsTrigger value="cenas" data-step="cenas">
             Cenas
             {scenes.length > 0 && (
-              <small>
-                {approved}/{scenes.length}
-              </small>
+              <small>{scenes.length}</small>
             )}
           </TabsTrigger>
           <TabsTrigger value="montar" data-step="montar">
-            Montar
+            Gerar
           </TabsTrigger>
         </TabsList>
         <TabsContent value="elenco" className="step">
@@ -252,28 +282,33 @@ function Editor({ initial }: { initial: Book }) {
             Nome da série
             <input value={s.name} maxLength={60} onChange={(ev) => change({ name: ev.target.value })} />
           </label>
-          {s.kind === 'animacoes' && (
-            <Choice
-              label="Arte"
-              options={styles.slice(1).map((label) => ({ label, value: label }))}
-              value={s.style}
-              onValueChange={(style) => change({ style })}
-            />
-          )}
-          <label>
-            Direção visual
-            <input value={s.style} onChange={(ev) => change({ style: ev.target.value })} />
-          </label>
           {s.actors.map((a, i) => (
             <details key={i}>
               <summary>{a.name || 'Personagem ' + (i + 1)}</summary>
-              {(['name', 'look', 'voice'] as const).map((key, j) => (
+              <label>
+                Personagem
+                <input
+                  key={a.name}
+                  defaultValue={a.name}
+                  maxLength={40}
+                  onBlur={(ev) => {
+                    rename(i, ev.target.value.trim())
+                    if (!ev.target.value.trim()) ev.target.value = a.name
+                  }}
+                />
+              </label>
+              {(['look', 'voice'] as const).map((key, j) => (
                 <label key={key}>
-                  {['Personagem', 'Aparência, personalidade e relações', 'Voz e interpretação'][j]}
+                  {['Como é este personagem?', 'Voz'][j]}
                   <textarea
-                    rows={j === 1 ? 3 : 1}
+                    rows={j === 0 ? 7 : 2}
+                    placeholder={
+                      j === 0
+                        ? 'Gata roxa de óculos amarelos, capa vermelha e cartola preta'
+                        : 'Feminina e aguda, masculina e grave…'
+                    }
                     value={a[key]}
-                    maxLength={500}
+                    maxLength={j === 0 ? 2000 : 500}
                     onChange={(ev) =>
                       change({
                         actors: s.actors.map((actor, k) =>
@@ -285,19 +320,17 @@ function Editor({ initial }: { initial: Book }) {
                 </label>
               ))}
               <button
-                className="secondary"
-                onClick={() =>
-                  copy(
-                    s.style +
-                      '. Ficha de personagem original em fundo neutro, corpo inteiro, frente e perfil. ' +
-                      a.name +
-                      '. ' +
-                      a.look,
-                  )
-                }
+                className="primary"
+                onClick={() => task('Criando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', a))}
               >
-                Copiar prompt do personagem
+                {shots[actorKey(a)] ? 'Refazer personagem' : 'Criar personagem'}
               </button>
+              {shots[actorKey(a)] && (
+                <figure className="shot">
+                  <img src={shots[actorKey(a)].image} alt={'Personagem ' + a.name} />
+                  <figcaption>Entendi: {shots[actorKey(a)].lido}</figcaption>
+                </figure>
+              )}
               {i >= 2 && (
                 <button
                   className="secondary"
@@ -311,8 +344,20 @@ function Editor({ initial }: { initial: Book }) {
           <div className="actions">
             <button
               className="secondary"
+              disabled={s.actors.length >= 20}
               onClick={() =>
-                change({ actors: [...s.actors, { name: 'Novo personagem', look: '', voice: '' }] })
+                change({
+                  actors: [
+                    ...s.actors,
+                    {
+                      name:
+                        'Personagem ' +
+                        [...Array(21).keys()].slice(1).find((n) => !s.actors.some((a) => a.name === 'Personagem ' + n)),
+                      look: '',
+                      voice: '',
+                    },
+                  ],
+                })
               }
             >
               + Personagem
@@ -327,16 +372,16 @@ function Editor({ initial }: { initial: Book }) {
             <h3>Como você quer começar?</h3>
             <p>
               {method === 'ai'
-                ? 'Descreva o conflito. A IA sugere título, falas e quatro cenas para revisar.'
+                ? 'Descreva o conflito. A IA sugere título, personagens, lugares e cenas para você revisar.'
                 : method === 'manual'
-                  ? 'Dê um título e escreva uma cena por vez. Você pode usar vídeos que já tem.'
+                  ? 'Escreva como um roteiro. O Studio separa as cenas, os lugares e as falas.'
                   : 'Cole um roteiro em JSON ou copie um pedido para usar em outra IA.'}
             </p>
           </div>
           <div className="pathChoice" role="group" aria-label="Como criar o roteiro">
             {[
               ['ai', 'Com IA'],
-              ['manual', 'Manual'],
+              ['manual', 'Escrever'],
               ['import', 'Importar'],
             ].map(([id, title]) => (
               <button key={id} aria-pressed={method === id} onClick={() => setMethod(id)}>
@@ -351,14 +396,14 @@ function Editor({ initial }: { initial: Book }) {
             <label>
               O que acontece neste episódio?
               <textarea
-                rows={3}
+                rows={6}
                 value={e.idea}
                 placeholder={
                   s.kind === 'novelas'
                     ? 'Amora encontra uma fotografia escondida na casa de Bento…'
                     : 'Uma ponte vira um quebra-cabeça…'
                 }
-                maxLength={600}
+                maxLength={2000}
                 onChange={(ev) => update({ idea: ev.target.value })}
               />
             </label>
@@ -455,8 +500,7 @@ function Editor({ initial }: { initial: Book }) {
                 Copiar pedido para IA
               </button>
               <small>
-                A resposta deve conter title, memory e scenes. Cada cena precisa de action, line e
-                seconds (4, 6 ou 8).
+                A resposta deve conter title, memory e scenes. Cada cena precisa de action e line.
               </small>
               <textarea
                 aria-label="Resposta JSON"
@@ -467,6 +511,41 @@ function Editor({ initial }: { initial: Book }) {
               />
               <button className="secondary" disabled={!json.trim()} onClick={() => parse(json)}>
                 Importar roteiro
+              </button>
+            </>
+          )}
+          {method === 'manual' && (
+            <>
+              <label>
+                Roteiro
+                <textarea
+                  rows={18}
+                  maxLength={40000}
+                  value={e.script ?? ''}
+                  placeholder={
+                    '[Cozinha azul à noite, chuva] ' + s.actors[0].name + ' entra correndo. Câmera aproxima.\n' +
+                    s.actors[0].name + ' (com medo): Tem alguém lá fora!\n[Floresta escura com vagalumes]\nN: Ninguém dormiu naquela noite.'
+                  }
+                  onChange={(ev) => update({ script: ev.target.value })}
+                />
+              </label>
+              <small>
+                [lugar] muda o cenário. Nome: é fala. N: é narração. O resto é ação e câmera. Nomes novos entram no
+                elenco.
+              </small>
+              <button
+                className="primary"
+                disabled={!e.script?.trim()}
+                onClick={() => {
+                  const { scenes, added } = readScript(e.script ?? '', s.actors)
+                  if (scenes.length > 100) toast.error('Use até 100 cenas por episódio.')
+                  else if (s.actors.length + added.length > 20) toast.error('Use até 20 personagens por série.')
+                  else if (scenes.some((c) => c.line.length > 300 || c.action.length > 1000 || (c.place?.length ?? 0) > 500))
+                    toast.error('Há uma linha longa demais. Divida falas com mais de 300 caracteres.')
+                  else void replace({ scenes, actors: added })
+                }}
+              >
+                Transformar em cenas
               </button>
             </>
           )}
@@ -493,10 +572,9 @@ function Editor({ initial }: { initial: Book }) {
                 </label>
               </details>
               <button
-                className={method === 'manual' ? 'primary' : 'secondary'}
-                disabled={method === 'manual' && !e.title.trim()}
+                className="secondary"
                 onClick={() => {
-                  if (!scenes.length) update({ scenes: [{ action: '', line: '', seconds: 8 }] })
+                  if (!scenes.length) update({ scenes: [blank()] })
                   go('cenas')
                 }}
               >
@@ -507,18 +585,9 @@ function Editor({ initial }: { initial: Book }) {
         </TabsContent>
         <TabsContent value="cenas" className="step">
           <div className="line">
-            <h3>Cenas · {scenes.reduce((a, c) => a + c.seconds, 0)}s</h3>
-            <small>
-              {approved} de {scenes.length} aprovadas
-            </small>
+            <h3>Cenas · {scenes.length}</h3>
           </div>
-          <p>
-            Se já tem um vídeo, importe o MP4 abaixo. Para criar um, copie o prompt e use o{' '}
-            <a target="_blank" rel="noreferrer" href="https://labs.google/fx/tools/flow">
-              Google Flow
-            </a>
-            . O áudio original é mantido.
-          </p>
+          <p>Descreva o que acontece. O que ficar em automático o Studio lê da sua descrição.</p>
           {!c && (
             <p className="empty">Nenhuma cena ainda. Crie um roteiro ou adicione a primeira cena.</p>
           )}
@@ -527,18 +596,17 @@ function Editor({ initial }: { initial: Book }) {
               <button
                 key={i}
                 aria-pressed={i === at}
-                data-state={v.clip ? (v.approved ? 'approved' : 'review') : 'empty'}
                 onClick={() => setCur(i)}
               >
                 Cena {i + 1}
-                <small>{v.clip ? (v.approved ? 'Aprovada' : 'Revisar') : 'Sem clipe'}</small>
+                <small>{v.place || v.line || v.action || 'Vazia'}</small>
               </button>
             ))}
-            {scenes.length < 16 && (
+            {scenes.length < 100 && (
               <button
                 className="add"
                 onClick={() => {
-                  update({ scenes: [...scenes, { action: '', line: '', seconds: 8 }] })
+                  update({ scenes: [...scenes, blank()] })
                   setCur(scenes.length)
                 }}
               >
@@ -547,13 +615,16 @@ function Editor({ initial }: { initial: Book }) {
             )}
           </div>
           {c && (
-            <section key={at} className={c.approved ? 'approved' : ''}>
+            <section key={at}>
               <div className="line">
                 <strong>Cena {at + 1}</strong>
                 <Choice
                   label={'Duração da cena ' + (at + 1)}
                   value={String(c.seconds)}
-                  options={[4, 6, 8].map((n) => ({ value: String(n), label: n + ' s' }))}
+                  options={[0, 4, 6, 8].map((n) => ({
+                    value: String(n),
+                    label: n ? 'Mínimo ' + n + ' s' : 'Pela fala',
+                  }))}
                   onValueChange={(v) => scene(at, { seconds: +v })}
                 />
                 <button
@@ -568,11 +639,21 @@ function Editor({ initial }: { initial: Book }) {
                 </button>
               </div>
               <label>
-                Ação e câmera
+                Lugar
+                <input
+                  value={c.place ?? ''}
+                  maxLength={500}
+                  placeholder={at ? 'Mesmo lugar da cena anterior' : 'Cozinha com paredes azuis, noite de chuva'}
+                  onChange={(ev) => scene(at, { place: ev.target.value })}
+                />
+              </label>
+              <label>
+                O que acontece
                 <textarea
-                  rows={3}
+                  rows={5}
                   maxLength={1000}
                   value={c.action}
+                  placeholder={s.actors[0].name + ' entra correndo, assustada. Câmera aproxima.'}
                   onChange={(ev) => scene(at, { action: ev.target.value })}
                 />
               </label>
@@ -581,75 +662,87 @@ function Editor({ initial }: { initial: Book }) {
                 <textarea
                   maxLength={300}
                   value={c.line}
+                  placeholder="Deixe vazio para uma cena sem fala"
                   onChange={(ev) => scene(at, { line: ev.target.value })}
                 />
               </label>
+              <div className="pair">
+                {(
+                  [
+                    [
+                      'Quem fala',
+                      'who',
+                      [
+                        { value: '', label: 'Automático' },
+                        { value: 'N', label: 'Narrador' },
+                        ...s.actors.map((a) => ({ value: a.name, label: a.name })),
+                      ],
+                    ],
+                    ['Câmera', 'camera', cameras],
+                    ['Movimento', 'move', moves],
+                    ['Emoção', 'mood', moods],
+                  ] as const
+                ).map(([label, key, options]) => (
+                  <label key={key}>
+                    {label}
+                    <Choice
+                      label={label}
+                      value={options.some((o) => o.value === c[key]) ? (c[key] ?? '') : ''}
+                      options={[...options]}
+                      onValueChange={(v) => scene(at, { [key]: v })}
+                    />
+                  </label>
+                ))}
+              </div>
+              <fieldset className="present">
+                <legend>Quem aparece · até 4, nenhum marcado = automático</legend>
+                {s.actors.map((a) => {
+                  const list = (c.cast ?? []).filter((n) => s.actors.some((b) => b.name === n))
+                  const on = list.includes(a.name)
+                  return (
+                    <label className="check" key={a.name}>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={!on && list.length >= 4}
+                        onChange={() =>
+                          scene(at, { cast: on ? list.filter((n) => n !== a.name) : [...list, a.name] })
+                        }
+                      />
+                      {a.name}
+                    </label>
+                  )
+                })}
+              </fieldset>
               <button
-                className="secondary"
+                className="primary"
                 onClick={() =>
-                  copy(
-                    brief(s, num) +
-                      '\nCena ' +
-                      (at + 1) +
-                      ' vertical 9:16, ' +
-                      c.seconds +
-                      ' segundos, sem textos ou legendas. ' +
-                      c.action +
-                      '\n' +
-                      (c.line
-                        ? 'Áudio em português brasileiro: ' + c.line
-                        : 'Sem falas, apenas som ambiente.'),
+                  task('Montando o quadro…', () =>
+                    shoot(sceneKey, '/previa', { actors: s.actors, scenes: scenes.slice(0, at + 1), index: at }),
                   )
                 }
               >
-                Copiar prompt da cena
+                Ver esta cena
               </button>
-              <label>
-                {c.clip ? 'Trocar MP4' : 'Importar MP4'}
-                <input
-                  type="file"
-                  accept="video/mp4"
-                  onChange={(ev) => {
-                    const f = ev.target.files?.[0]
-                    ev.target.value = ''
-                    if (f) task('Importando…', () => upload(at, f))
-                  }}
-                />
-              </label>
-              {c.clip && (
-                <>
-                  <Media controls preload="metadata" key={c.clip} src={root + '/clipe/' + c.clip} />
-                  <small>
-                    {c.duration?.toFixed(1)}s · {c.audio ? 'Áudio original' : 'Sem áudio'}
-                  </small>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={!!c.approved}
-                      onChange={(ev) => scene(at, { approved: ev.target.checked })}
-                    />{' '}
-                    Aprovar cena
-                  </label>
-                </>
+              {shots[sceneKey] && (
+                <figure className="shot">
+                  <img src={shots[sceneKey].image} alt={'Prévia da cena ' + (at + 1)} />
+                  <figcaption>Entendi: {shots[sceneKey].lido}</figcaption>
+                </figure>
               )}
             </section>
           )}
           <button className="secondary" onClick={() => go('montar')}>
-            Ir para a montagem
+            Ir para a geração
           </button>
         </TabsContent>
         <TabsContent value="montar" className="step">
-          <h3>Montagem do episódio {num + 1}</h3>
+          <h3>Gerar episódio {num + 1}</h3>
           <ul className="checks">
             {(
               [
                 ['Título', !!e.title.trim(), 'roteiro'],
                 ['Cenas no roteiro', scenes.length > 0, 'roteiro'],
-                [
-                  approved + ' de ' + scenes.length + ' cenas aprovadas',
-                  scenes.length > 0 && approved === scenes.length,
-                  'cenas',
-                ],
               ] as const
             ).map(([label, ok, target]) => (
               <li key={target + label} data-ok={ok}>
@@ -672,25 +765,24 @@ function Editor({ initial }: { initial: Book }) {
           </ul>
           <label className="check">
             <input type="checkbox" checked={subs} onChange={(ev) => setSubs(ev.target.checked)} />{' '}
-            Legendar pelas falas do roteiro
+            Colocar legendas
           </label>
           <button
             className="primary"
-            disabled={!e.title.trim() || !scenes.length || approved !== scenes.length}
+            disabled={!ready}
             onClick={() =>
               task('Enfileirando…', async () => {
                 await save()
-                await api(root + '/montar', { titulo: e.title, nicho: s.kind, scenes, subs })
+                await api(root + '/gerar', { titulo: e.title, nicho: s.kind, actors: s.actors, scenes, subs })
                 await client.invalidateQueries({ queryKey: ['projetos'] })
-                toast.success('Montagem adicionada à biblioteca.')
+                toast.success('Episódio na fila. Acompanhe na biblioteca.')
               })
             }
           >
-            Montar episódio
+            Gerar episódio
           </button>
           <small>
-            Preencha o título e aprove todos os clipes. A montagem fica na biblioteca até você decidir
-            publicar.
+            Vozes, animação e legendas são feitas neste PC. O vídeo fica na biblioteca até você decidir publicar.
           </small>
         </TabsContent>
       </Tabs>

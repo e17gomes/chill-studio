@@ -10,6 +10,16 @@ import { CalendarClock, Clock, Music2, Play, RefreshCw, Save, Send, Trash2 } fro
 import { toast } from 'sonner'
 import { Choice } from '../../components/Choice'
 import './agenda.css'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog'
 import { SchedulePicker } from './SchedulePicker'
 
 type Nicho = 'chill' | 'animacoes' | 'novelas'
@@ -47,9 +57,36 @@ interface DadosAgenda {
   connected: boolean
 }
 
+const COPIAVEIS = {
+  titulo: 'Título',
+  descricao: 'Descrição',
+  hashtags: 'Hashtags',
+  ia: 'Marcação de IA',
+  infantil: 'Público infantil',
+}
+type Copiavel = keyof typeof COPIAVEIS
+
+interface Alvo {
+  id: string
+  canal: string
+  destino: string
+  titulo: string
+  quando: string
+}
+
+/** Separa o bloco de hashtags do fim; as que estão no meio da frase continuam na descrição. */
+function separarTags(texto: string) {
+  const bloco = texto.match(/(?:(?:^|\s+)#[\p{L}\p{N}_]+)+\s*$/u)
+  return bloco
+    ? { corpo: texto.slice(0, bloco.index).trimEnd(), tags: bloco[0].trim() }
+    : { corpo: texto.trimEnd(), tags: '' }
+}
+
 interface CartaoHandle {
   pronto: () => boolean
-  resumo: () => string
+  alvo: () => Alvo
+  dados: () => Campos
+  receber: (origem: Campos, campos: ReadonlySet<Copiavel>) => void
   definirHorario: (quando: string) => void
   salvar: (enviar: boolean, lote?: boolean) => Promise<boolean>
 }
@@ -189,9 +226,10 @@ interface CartaoProps {
   marcado: boolean
   onMarcar: (marcado: boolean) => void
   onConexao: (id: string, conectado: boolean) => void
+  confirmar: (alvos: Alvo[]) => Promise<boolean>
 }
 
-function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: CartaoProps) {
+function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confirmar }: CartaoProps) {
   const cliente = useQueryClient()
   const bloqueado = estaBloqueado(item)
   const [iniciais] = useState(() => valoresIniciais(item))
@@ -257,17 +295,26 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
     } else atualizarTags()
   }
 
+  function montarAlvo(c: Campos): Alvo {
+    // O canal vem do nicho atual do formulário, não do último render.
+    const conta = agenda.channels.find(
+      (x) => x.id === agenda.map[`${c.nicho}-${item.rede}`] && x.service === item.rede,
+    )
+    return {
+      id: item.id,
+      canal: conta?.id ?? '',
+      destino: `${REDES[item.rede]} · ${conta?.name ?? 'Sem conta'} (${NICHOS[c.nicho]})`,
+      titulo: c.titulo,
+      quando: c.quando.replace('T', ' '),
+    }
+  }
+
   async function persistir(campos: Campos, enviar: boolean, lote: boolean) {
     if (enviar && (!campos.quando || !canal)) {
       toast.error('Confira o horário e o canal.')
       return false
     }
-    if (
-      enviar &&
-      !lote &&
-      !(await ask(`Agendar “${campos.titulo}” em ${REDES[item.rede]} · ${canal?.name} para ${campos.quando.replace('T', ' ')} (Brasília)? O vídeo será enviado agora ao Buffer.`,'Agendar vídeo'))
-    )
-      return false
+    if (enviar && !lote && !(await confirmar([montarAlvo(campos)]))) return false
     const presentes = campos.texto.split(/\s+/)
     const salvos = { ...campos, tagsGeridas: campos.tagsGeridas.filter((t) => presentes.includes(t)) }
     try {
@@ -320,9 +367,28 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
       const c = getValues()
       return conectado && !!c.titulo.trim() && Date.parse(c.quando + '-03:00') > Date.now() + 120000
     },
-    resumo: () => {
-      const c = getValues()
-      return `${c.titulo} · ${REDES[item.rede]} · ${canal?.name} · ${c.quando.replace('T', ' ')}`
+    alvo: () => montarAlvo(getValues()),
+    dados: () => getValues(),
+    receber: (origem, campos) => {
+      if (bloqueado || pendente) return
+      const mudar = <K extends keyof Campos>(k: K, v: Campos[K]) =>
+        setValue(k as keyof Campos, v as never, { shouldDirty: true })
+      const atual = getValues()
+      if (campos.has('titulo')) mudar('titulo', origem.titulo)
+      if (campos.has('descricao') || campos.has('hashtags')) {
+        const meu = separarTags(atual.texto)
+        const outro = separarTags(origem.texto)
+        const corpo = campos.has('descricao') ? outro.corpo : meu.corpo
+        const tags = campos.has('hashtags') ? outro.tags : meu.tags
+        mudar('texto', [corpo, tags].filter(Boolean).join('\n\n'))
+        // Hashtags copiadas são escolha do usuário: o automático não as reescreve.
+        if (campos.has('hashtags')) {
+          mudar('tagsAuto', false)
+          mudar('tagsGeridas', [])
+        }
+      }
+      if (campos.has('ia')) mudar('ia', origem.ia)
+      if (campos.has('infantil')) mudar('infantil', atual.nicho === 'animacoes' || origem.infantil)
     },
     definirHorario: (valor) => setValue('quando', valor, { shouldDirty: true }),
     salvar,
@@ -381,14 +447,6 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
           </div>
         )}
       </header>
-
-      <Media
-        controls
-        playsInline
-        preload="metadata"
-        src={`/previa/${encodeURIComponent(item.id)}#t=0.2`}
-        aria-label={`Prévia de ${item.titulo}`}
-      />
 
       <fieldset disabled={bloqueado || pendente} aria-label="Dados da publicação">
         <div className="edicao">
@@ -456,14 +514,14 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
               <input type="checkbox" {...register('ia')} />
               Gerado com IA
             </label>
-            <label className="opcao" hidden={item.rede !== 'youtube'}>
+            <label className="opcao">
               <input
                 type="checkbox"
                 checked={infantil}
                 disabled={nicho === 'animacoes'}
                 onChange={(e) => setValue('infantil', e.target.checked, { shouldDirty: true })}
               />
-              Para crianças
+              {item.rede === 'youtube' ? 'Para crianças' : 'Para crianças (só registro, não vai ao TikTok)'}
             </label>
           </div>
           {!bloqueado && (
@@ -490,6 +548,77 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
   )
 }
 
+function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: ReadonlySet<Copiavel>) => void }) {
+  const [campos, setCampos] = useState<ReadonlySet<Copiavel>>(new Set())
+  return (
+    <div className="copiar" role="group" aria-label="Copiar campos entre as versões">
+      <strong>Copiar campos</strong>
+      {(Object.keys(COPIAVEIS) as Copiavel[]).map((k) => (
+        <label key={k} className="opcao">
+          <input
+            type="checkbox"
+            checked={campos.has(k)}
+            onChange={(e) => {
+              const novo = new Set(campos)
+              if (e.target.checked) novo.add(k)
+              else novo.delete(k)
+              setCampos(novo)
+            }}
+          />
+          {COPIAVEIS[k]}
+        </label>
+      ))}
+      {redes.map((de) => (
+        <button key={de} type="button" className="secondary" disabled={!campos.size} onClick={() => copiar(de, campos)}>
+          {de === 'tiktok' ? 'TikTok → YouTube' : 'YouTube → TikTok'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+interface Revisao {
+  alvos: Alvo[]
+  duplicados: string[]
+  resolver: (ok: boolean) => void
+}
+
+function Conferencia({ revisao, fechar }: { revisao: Revisao; fechar: (ok: boolean) => void }) {
+  const impedido = revisao.duplicados.length > 0 || revisao.alvos.some((a) => !a.canal)
+  return (
+    <AlertDialog open onOpenChange={(aberto) => !aberto && fechar(false)}>
+      <AlertDialogContent className="conferencia">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Conferir envio</AlertDialogTitle>
+          <AlertDialogDescription>
+            O vídeo será enviado agora ao Buffer para publicação automática. Horários de Brasília.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul>
+          {revisao.alvos.map((a) => {
+            const repetido = revisao.duplicados.includes(a.id)
+            return (
+              <li key={a.id} className={repetido || !a.canal ? 'problema' : undefined}>
+                <strong>{a.titulo}</strong>
+                <span>{a.destino}</span>
+                <span>{a.quando}</span>
+                {repetido && <em>Duplicado: este vídeo já foi enviado ou está em conferência nessa conta.</em>}
+                {!a.canal && <em>Conta ausente. Conecte na aba Contas.</em>}
+              </li>
+            )
+          })}
+        </ul>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="secondary">Cancelar</AlertDialogCancel>
+          <AlertDialogAction className="primary" disabled={impedido} onClick={() => fechar(true)}>
+            Confirmar envio
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 export default function Agenda() {
   const cliente = useQueryClient()
   const { data, error, isFetching, refetch } = useQuery({ queryKey: CHAVE, queryFn: buscarAgenda })
@@ -504,6 +633,26 @@ export default function Agenda() {
 
   const informarConexao = useCallback((id: string, conectado: boolean) => {
     setConexoes((p) => (p[id] === conectado ? p : { ...p, [id]: conectado }))
+  }, [])
+
+  const [revisao, setRevisao] = useState<Revisao | null>(null)
+  const conferindo = useRef(false)
+
+  const confirmar = useCallback(async (alvos: Alvo[]) => {
+    if (conferindo.current) return false
+    conferindo.current = true
+    try {
+      const { duplicados } = await api<{ duplicados: string[] }>('/api/agenda/conferir', {
+        itens: alvos.map((a) => ({ id: a.id, canal: a.canal })),
+      })
+      return await new Promise<boolean>((resolver) => setRevisao({ alvos, duplicados, resolver }))
+    } catch (e) {
+      toast.error(mensagem(e))
+      return false
+    } finally {
+      conferindo.current = false
+      setRevisao(null)
+    }
   }, [])
 
   const itens = [...(data?.items ?? [])].sort((a, b) => (a.quando || '9').localeCompare(b.quando || '9'))
@@ -562,14 +711,28 @@ export default function Agenda() {
     else toast.warning(`${feitos} de ${total} horários salvos. Confira os itens restantes.`)
   }
 
+  const grupos = new Map<string, Item[]>()
+  for (const i of itens) grupos.set(i.arquivo, [...(grupos.get(i.arquivo) ?? []), i])
+  grupos.forEach((g) => g.sort((a, b) => a.rede.localeCompare(b.rede)))
+
+  function copiar(grupo: Item[], de: Rede, campos: ReadonlySet<Copiavel>) {
+    const origem = cartoes.current.get(grupo.find((i) => i.rede === de)?.id ?? '')
+    const destinos = grupo.filter((i) => i.rede !== de && !estaBloqueado(i))
+    if (!origem || !destinos.length) {
+      toast.error('A outra versão já foi enviada ou reservada.')
+      return
+    }
+    for (const i of destinos) cartoes.current.get(i.id)?.receber(origem.dados(), campos)
+    toast.success('Campos copiados. Salve o rascunho para manter.')
+  }
+
   async function agendarSelecionados() {
     const alvos = selecionados.map((i) => cartoes.current.get(i.id))
     if (!alvos.length || alvos.some((c) => !c?.pronto())) {
       toast.error('Confira as contas, títulos e horários futuros de todos os selecionados.')
       return
     }
-    const lista = alvos.map((c) => c?.resumo()).join('\n')
-    if (!(await ask('Enviar agora ao Buffer para publicação automática?\n\n' + lista,'Agendar em lote'))) return
+    if (!(await confirmar(alvos.map((c) => c!.alvo())))) return
     const feitos = await processar(true)
     if (feitos === alvos.length) toast.success(`${feitos} de ${alvos.length} agendamentos aceitos.`)
     else toast.warning(`${feitos} de ${alvos.length} agendamentos aceitos. Confira os itens restantes.`)
@@ -704,27 +867,46 @@ export default function Agenda() {
 
           <div className="lista">
             {/* Itens filtrados continuam montados para não perder edições. */}
-            {itens.map((item) => (
-              <Cartao
-                key={item.id}
-                ref={(c) => {
-                  if (c) cartoes.current.set(item.id, c)
-                  return () => {
-                    cartoes.current.delete(item.id)
-                  }
-                }}
-                item={item}
-                agenda={data}
-                oculto={!visiveis.includes(item)}
-                marcado={selecionados.includes(item)}
-                onMarcar={(m) => marcar(item.id, m)}
-                onConexao={informarConexao}
-              />
+            {[...grupos].map(([arquivo, grupo]) => (
+              <div key={arquivo} className="grupo" hidden={!grupo.some((i) => visiveis.includes(i))}>
+                <Media
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={`/previa/${encodeURIComponent(grupo[0].id)}#t=0.2`}
+                  aria-label={`Prévia de ${grupo[0].titulo}`}
+                />
+                {new Set(grupo.map((i) => i.rede)).size > 1 && (
+                  <Copiar
+                    redes={grupo.map((i) => i.rede)}
+                    copiar={(de, campos) => copiar(grupo, de, campos)}
+                  />
+                )}
+                {grupo.map((item) => (
+                  <Cartao
+                    key={item.id}
+                    ref={(c) => {
+                      if (c) cartoes.current.set(item.id, c)
+                      return () => {
+                        cartoes.current.delete(item.id)
+                      }
+                    }}
+                    item={item}
+                    agenda={data}
+                    oculto={!visiveis.includes(item)}
+                    marcado={selecionados.includes(item)}
+                    onMarcar={(m) => marcar(item.id, m)}
+                    onConexao={informarConexao}
+                    confirmar={confirmar}
+                  />
+                ))}
+              </div>
             ))}
             {!visiveis.length && <div className="vazio">Nenhuma publicação com esses filtros.</div>}
           </div>
         </>
       )}
+      {revisao && <Conferencia revisao={revisao} fechar={revisao.resolver} />}
     </section>
   )
 }

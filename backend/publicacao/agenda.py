@@ -38,10 +38,13 @@ def install(app,base,pool,clip):
     def episode():
         j=request.get_json()
         lines=[s.strip() for s in j['script'].splitlines() if s.strip()]
-        if not lines or len(lines)>16 or len(j['script'])>650 or not 0<len(j['titulo'].strip())<=36 or j['nicho'] not in niches[1:]:abort(400)
+        if not lines or len(lines)>100 or len(j['script'])>10000 or not 0<len(j['titulo'].strip())<=36 or j['nicho'] not in niches[1:]:abort(400)
         voices=('pf_dora','pm_alex','pm_santa')
         if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','pm_santa') not in voices: abort(400)
-        if j.get('art','voxel') not in ('voxel','avatar','robots'): abort(400)
+        if j.get('art','voxel') not in ('voxel','avatar','robots','cartoon2d'): abort(400)
+        if j.get('cenario','auto') not in ('auto','dia','floresta','noite','praia','cidade'): abort(400)
+        plan=j.get('scenePlan')
+        if plan is not None and (not isinstance(plan,list) or len(plan)!=len(list(parts(j))) or any(x not in ('dia','floresta','noite','praia','cidade') for x in plan)): abort(400)
         if j['nicho']=='novelas': j['art']='fruit'
         if j.get('voiceA','pf_dora') not in voices or j.get('voiceB','pm_alex') not in voices: abort(400)
         if str(j.get('speed',1)) not in ('0.9','1','1.0','1.1'): abort(400)
@@ -85,6 +88,17 @@ def install(app,base,pool,clip):
             s['map']=request.json
             save(config,s)
         return {'ok':True}
+    @app.post('/api/agenda/conferir')
+    def review():
+        items=(request.get_json(silent=True) or {}).get('itens')
+        if not isinstance(items,list) or not all(isinstance(x,dict) and isinstance(x.get('id'),str) and isinstance(x.get('canal'),str) for x in items):abort(400)
+        with lock:
+            keys=[(x['id'],(x['canal'],hashlib.sha256(media(load(draft(x['id']))).read_bytes()).hexdigest())) for x in items]
+            with closing(sqlite3.connect(base/'fila.db')) as db:
+                db.execute('create table if not exists posts (canal text, hash text, estado text, primary key(canal,hash))')
+                sent={k for _,k in keys if db.execute('select 1 from posts where canal=? and hash=?',k).fetchone()}
+        all_keys=[k for _,k in keys]
+        return {'duplicados':[i for i,k in keys if k in sent or all_keys.count(k)>1]}
     @app.post('/post/<id>')
     def post(id):
         data=request.json

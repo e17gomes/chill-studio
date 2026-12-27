@@ -57,5 +57,8 @@ def install(k,source):
         return {'error':f'Confira a origem de {k}.zip, a conexão e o espaço em disco.'}
 
 def missing(route):
-    required={'/criar':['video','cortes'],'/episodio':['video','animacao'],'/api/diretor/montar':['video'],'/api/diretor/clipe':['video']}
-    return [labels[k][0] for k in required.get(route,[]) if not ready(k)]
+    required={'/criar':['video','cortes'],'/episodio':['video','animacao'],'/api/diretor/gerar':['video','animacao'],'/api/diretor/previa':['video','animacao'],'/api/diretor/personagem':['video','animacao'],'/api/diretor/montar':['video'],'/api/diretor/clipe':['video']}
+    need=required.get(route,[])
+    if route.startswith(('/api/legendas/','/api/revisao/')):need=['video','cortes']
+    elif route.startswith(('/api/capas/','/midia/capas/','/midia/revisao/')):need=['video']
+    return [labels[k][0] for k in need if not ready(k)]
