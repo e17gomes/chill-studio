@@ -3,6 +3,7 @@ extends Node3D
 const SLOTS = [[0.0], [-1.08, 1.08], [-1.75, 0.0, 1.75], [-2.4, -.8, .8, 2.4]]
 const WIDE = [9.6, 11.8, 15.2, 19.5]
 const FADE = .22
+const Desenho = preload("res://desenho.gd")
 var data: Dictionary
 var tick := 0
 var offset := 0.0
@@ -18,21 +19,10 @@ var unit := {}
 var active_place := -1
 var flat := false
 var veil := ColorRect.new()
-var ink := ShaderMaterial.new()
 
 func _ready():
     offset = float(data.get("quadro", 0.0))
     flat = data.get("visual") == "2d"
-    ink.shader = Shader.new()
-    # Contorno de desenho: a casca de trás, empurrada para fora na mesma espessura em qualquer escala.
-    ink.shader.code = """shader_type spatial;
-render_mode unshaded, cull_front, shadows_disabled, skip_vertex_transform;
-void vertex() {
-    vec3 n = normalize(transpose(inverse(mat3(MODEL_MATRIX))) * NORMAL);
-    vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + n * 0.035;
-    VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
-}
-void fragment() { ALBEDO = vec3(0.012, 0.008, 0.03); }"""
     var world := WorldEnvironment.new()
     world.environment = env
     add_child(world)
@@ -47,13 +37,23 @@ void fragment() { ALBEDO = vec3(0.012, 0.008, 0.03); }"""
     rim.light_color = Color("ffdb8c")
     rim.light_energy = .5
     add_child(place)
+    var paper := CanvasLayer.new()
+    add_child(paper)
     for person in data.elenco:
-        cast.append(build_actor(person))
+        if not flat:
+            cast.append(build_actor(person))
+            continue
+        # No 2D o personagem é desenho puro; o nó 3D só guarda onde ele está.
+        var doll: Node2D = Desenho.new()
+        doll.setup(person)
+        paper.add_child(doll)
+        cast.append({"root": group(self, 0, 0, 0), "doll": doll, "tall": float(person.altura)})
     add_child(cam)
     cam.fov = 38
     if flat:
         cam.projection = Camera3D.PROJECTION_ORTHOGONAL
     var layer := CanvasLayer.new()
+    layer.layer = 2
     add_child(layer)
     layer.add_child(veil)
     veil.size = Vector2(720, 1280)
@@ -74,16 +74,14 @@ func group(parent, x, y, z) -> Node3D:
     n.position = Vector3(x, y, z)
     return n
 
-func paint(c: String, glow := false, line := false) -> StandardMaterial3D:
-    var key := c + str(glow) + str(line)
+func paint(c: String, glow := false) -> StandardMaterial3D:
+    var key := c + str(glow)
     if not mats.has(key):
         var m := StandardMaterial3D.new()
         m.albedo_color = Color(c)
         m.roughness = .5
         if flat:
             m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-            if line:
-                m.next_pass = ink
         elif glow:
             m.emission_enabled = true
             m.emission = Color(c)
@@ -119,8 +117,7 @@ func shape(parent, kind: String, pos: Vector3, size: Vector3, c: String, glow :=
     n.mesh = mesh_for(kind)
     n.position = pos
     n.scale = size
-    var big := maxf(absf(size.x), absf(size.y))
-    n.material_override = paint(c, glow, not glow and big > .3 and big < 20)
+    n.material_override = paint(c, glow)
     return n
 
 func tone(c: String, amount: float) -> String:
@@ -543,6 +540,11 @@ func set_place(index: int):
 func has(c: String, fallback: String) -> String:
     return c if c != "" else fallback
 
+# Peça que balança presa pela base (ou pelo teto), como planta ao vento.
+func alive(node: Node3D, amount: float, id: float, kind := "balanca") -> Node3D:
+    weather.append({"node": node, "kind": kind, "home": node.position, "seed": id, "amount": amount})
+    return node
+
 func scenery(kind: String, c: String, night: bool, inside: bool):
     var back := -3.2 if inside else -5.5
     match kind:
@@ -551,22 +553,25 @@ func scenery(kind: String, c: String, night: bool, inside: bool):
             for j in range(-4, 5):
                 var x := j * 1.9 + .3 * sin(j * 5.0)
                 var tall := 2.6 + .7 * absf(sin(j * 2.3))
-                shape(place, "tube", Vector3(x, tall * .5, back - .8 * (j % 2)), Vector3(.4, tall, .4), "795039")
+                var tree := alive(group(place, x, 0, back - .8 * (j % 2)), .022, j)
+                shape(tree, "tube", Vector3(0, tall * .5, 0), Vector3(.4, tall, .4), "795039")
                 for k in range(4):
-                    shape(place, "ball", Vector3(x + [-.6, .6, 0, 0][k], tall + [.1, .15, .75, .1][k], back - .8 * (j % 2) + [0, 0, 0, .5][k]), Vector3(1.7, 1.5, 1.4), tone(leaf, [0.0, -.1, .1, .05][k]))
+                    shape(tree, "ball", Vector3([-.6, .6, 0, 0][k], tall + [.1, .15, .75, .1][k], [0, 0, 0, .5][k]), Vector3(1.7, 1.5, 1.4), tone(leaf, [0.0, -.1, .1, .05][k]))
         "pinheiro":
             for j in range(-5, 6):
                 var x := j * 1.7 + .85
+                var tree := alive(group(place, x, 0, back - 1.4), .018, j)
                 for k in range(3):
-                    shape(place, "cone", Vector3(x, 1.5 + k * .95, back - 1.4), Vector3(2.1 - k * .5, 1.6, 2.1 - k * .5), tone(has(c, "2f7a55"), k * .07))
-                shape(place, "tube", Vector3(x, .4, back - 1.4), Vector3(.3, .9, .3), "6b4632")
+                    shape(tree, "cone", Vector3(0, 1.5 + k * .95, 0), Vector3(2.1 - k * .5, 1.6, 2.1 - k * .5), tone(has(c, "2f7a55"), k * .07))
+                shape(tree, "tube", Vector3(0, .4, 0), Vector3(.3, .9, .3), "6b4632")
         "palmeira":
             for s in [-1, 1]:
                 for k in range(7):
                     shape(place, "tube", Vector3(s * (2.5 - k * .09), .35 + k * .62, -3.6), Vector3(.34 - k * .015, .7, .34), "9a6a42" if k % 2 else "85573a")
+                var crown := alive(group(place, s * 1.95, 4.55, -3.6), .05, s)
                 for k in range(7):
                     var a := k * TAU / 7
-                    shape(place, "ball", Vector3(s * 1.95 + cos(a) * .85, 4.55 - .18 * absf(cos(a)), -3.6 + sin(a) * .7), Vector3(1.8, .16, .5), has(c, "2f9a58") if k % 2 else "43b56c").rotation = Vector3(0, -a, -.35)
+                    shape(crown, "ball", Vector3(cos(a) * .85, -.18 * absf(cos(a)), sin(a) * .7), Vector3(1.8, .16, .5), has(c, "2f9a58") if k % 2 else "43b56c").rotation = Vector3(0, -a, -.35)
         "predio":
             for j in range(-5, 6):
                 var floors := 4 + (j * j + 5) % 5
@@ -575,7 +580,9 @@ func scenery(kind: String, c: String, night: bool, inside: bool):
                 shape(place, "box", Vector3(x, tall / 2, back - 1), Vector3(1.55, tall, 1.2), tone(has(c, ["5f7fa8", "a86f6a", "6b9a92", "8a77a8"][(j + 8) % 4]), -.35 if night else 0.0))
                 for k in range(floors):
                     for s in [-1, 1]:
-                        shape(place, "box", Vector3(x + s * .36, .75 + k * .8, back - .38), Vector3(.36, .42, .05), ("ffd889" if (j + k + s) % 3 else "39415f") if night else "d3f0f5", night and (j + k + s) % 3 != 0)
+                        var pane := shape(place, "box", Vector3(x + s * .36, .75 + k * .8, back - .38), Vector3(.36, .42, .05), ("ffd889" if (j + k + s) % 3 else "39415f") if night else "d3f0f5", night and (j + k + s) % 3 != 0)
+                        if night and (j * 3 + k + s) % 5 == 0:
+                            alive(pane, 0, j * 2.3 + k, "luz")
         "casa":
             for j in range(3):
                 var x: float = [-2.5, 2.5, 0.0][j]
@@ -610,10 +617,11 @@ func scenery(kind: String, c: String, night: bool, inside: bool):
             for j in range(26):
                 var x := fmod(j * 2.37, 9.0) - 4.5
                 var z := -1.0 - fmod(j * 1.71, 3.6)
-                shape(place, "tube", Vector3(x, .16, z), Vector3(.05, .34, .05), "3c8a4c")
+                var stem := alive(group(place, x, 0, z), .14, j)
+                shape(stem, "tube", Vector3(0, .16, 0), Vector3(.05, .34, .05), "3c8a4c")
                 for k in range(5):
-                    shape(place, "ball", Vector3(x + cos(k * TAU / 5) * .1, .38 + sin(k * TAU / 5) * .1, z), Vector3(.14, .14, .08), has(c, ["ff8fb8", "ffd84f", "ffffff", "b69aee"][j % 4]))
-                shape(place, "ball", Vector3(x, .38, z + .04), Vector3(.1, .1, .08), "f7a42b")
+                    shape(stem, "ball", Vector3(cos(k * TAU / 5) * .1, .38 + sin(k * TAU / 5) * .1, 0), Vector3(.14, .14, .08), has(c, ["ff8fb8", "ffd84f", "ffffff", "b69aee"][j % 4]))
+                shape(stem, "ball", Vector3(0, .38, .04), Vector3(.1, .1, .08), "f7a42b")
         "pedra":
             for j in range(9):
                 var size := .5 + .5 * absf(sin(j * 3.1))
@@ -680,6 +688,11 @@ func furniture(kind: String, x: float, c: String, night: bool):
             shape(g, "box", Vector3(0, 0, .04), Vector3(1.26, 1.55, .08), "232c5c" if night else "9fe0ff", true)
             shape(g, "box", Vector3(0, 0, .09), Vector3(.08, 1.6, .05), has(c, "fff5e4"))
             shape(g, "box", Vector3(0, 0, .09), Vector3(1.3, .08, .05), has(c, "fff5e4"))
+            for s in [-1, 1]:
+                var cloth := alive(group(g, s * .66, .98, .14), .05, x + s)
+                shape(cloth, "box", Vector3(0, -1.0, 0), Vector3(.4, 2.0, .05), "e39a86")
+                shape(cloth, "box", Vector3(s * -.06, -1.0, .03), Vector3(.05, 2.0, .03), "c97f6d")
+            shape(g, "box", Vector3(0, 1.0, .18), Vector3(1.9, .08, .06), "8a5638")
             if night:
                 shape(g, "ball", Vector3(.3, .4, .09), Vector3(.36, .36, .05), "fff6d0", true)
         "quadro":
@@ -695,10 +708,11 @@ func furniture(kind: String, x: float, c: String, night: bool):
             for k in range(3):
                 shape(g, "box", Vector3(-.5 + k * .3, .5 - k * .42, .08), Vector3(2.0 - k * .4, .06, .02), "eaf5ea")
         "luminaria":
-            g.position = Vector3(x, 6.6, -2)
-            shape(g, "tube", Vector3(0, 1.4, 0), Vector3(.05, 2.6, .05), "2b2740")
-            shape(g, "cone", Vector3.ZERO, Vector3(1.0, .6, 1.0), has(c, "f0b92e"))
-            shape(g, "ball", Vector3(0, -.32, 0), Vector3(.36, .32, .36), "fff3c4", true)
+            g.position = Vector3(x, 9.3, -2)
+            alive(g, .035, x)
+            shape(g, "tube", Vector3(0, -1.3, 0), Vector3(.05, 2.6, .05), "2b2740")
+            shape(g, "cone", Vector3(0, -2.7, 0), Vector3(1.0, .6, 1.0), has(c, "f0b92e"))
+            shape(g, "ball", Vector3(0, -3.02, 0), Vector3(.36, .32, .36), "fff3c4", true)
         "mesa":
             shape(g, "box", Vector3(0, 1.2, 0), Vector3(2.2, .14, 1.0), has(c, "a9683f"))
             for s in [-1, 1]:
@@ -729,6 +743,8 @@ func furniture(kind: String, x: float, c: String, night: bool):
             shape(g, "box", Vector3(0, .85, 0), Vector3(1.4, 1.7, .9), has(c, "e9edf2"))
             shape(g, "box", Vector3(0, .7, .46), Vector3(1.05, .75, .04), "2b2740")
             shape(g, "tube", Vector3(-.25, 1.92, 0), Vector3(.6, .4, .6), "d8394c")
+            for k in range(3):
+                alive(shape(g, "ball", Vector3(-.25, 2.2, 0), Vector3.ONE * .2, "ffffff"), 0, k / 3.0, "vapor")
         "geladeira":
             shape(g, "box", Vector3(0, 1.8, -.1), Vector3(1.5, 3.6, .95), has(c, "d9ecef"))
             shape(g, "box", Vector3(0, 2.45, .39), Vector3(1.5, .04, .03), "8fa3ad")
@@ -741,9 +757,10 @@ func furniture(kind: String, x: float, c: String, night: bool):
             shape(g, "box", Vector3(0, 1.9, -.04), Vector3(1.35, .9, .04), has(c, "5ce0d0"), true)
         "planta":
             shape(g, "tube", Vector3(0, .35, 0), Vector3(.65, .7, .65), "c96f4f")
+            var leaves := alive(group(g, 0, .6, 0), .05, x)
             for k in range(9):
                 var a := k * TAU / 9
-                shape(g, "ball", Vector3(cos(a) * .32, 1.2 + .3 * (k % 3), sin(a) * .25), Vector3(.28, 1.0, .16), has(c, "3f9a5a") if k % 2 else "5cb874").rotation.z = -cos(a) * .7
+                shape(leaves, "ball", Vector3(cos(a) * .32, .6 + .3 * (k % 3), sin(a) * .25), Vector3(.28, 1.0, .16), has(c, "3f9a5a") if k % 2 else "5cb874").rotation.z = -cos(a) * .7
 
 func single(kind: String, x: float, c: String, night: bool):
     var g := group(place, x, 0, -3.3)
@@ -756,6 +773,7 @@ func single(kind: String, x: float, c: String, night: bool):
                 shape(g, "tube", Vector3(s * .8, .32, .6), Vector3(.62, .2, .62), "26222f").rotation.x = PI / 2
         "barco":
             g.position.z = -5.2
+            alive(g, .05, x, "boia")
             shape(g, "ball", Vector3(0, 1.6, 0), Vector3(3.0, 1.1, 1.0), has(c, "a9683f"))
             shape(g, "tube", Vector3(0, 3.2, 0), Vector3(.12, 3.0, .12), "74462c")
             shape(g, "cone", Vector3(.55, 3.3, 0), Vector3(1.6, 2.2, .1), "fff5e4")
@@ -810,6 +828,15 @@ func blow(t: float):
                 w.node.rotation = Vector3(t * 2 + s, t + s, 0)
             "nuvem": at.x = fposmod(home.x + 9 + t * .22, 18.0) - 9
             "onda": at.x = home.x + sin(t * .9 + s * 1.7) * 1.1
+            "balanca": w.node.rotation.z = w.amount * (sin(t * 1.5 + s) + .4 * sin(t * 2.7 + s * 2))
+            "boia":
+                at.y += .1 * sin(t * 1.4)
+                w.node.rotation.z = w.amount * sin(t * 1.1)
+            "vapor":
+                var up := fposmod(t * .45 + s, 1.0)
+                at += Vector3(sin(t * 2 + s * 6) * .08, up * .9, 0)
+                w.node.scale = Vector3.ONE * .24 * sin(up * PI) + Vector3.ONE * .001
+            "luz": w.node.visible = fposmod(t * .13 + s * .37, 1.0) > .3
             "estrelas": w.node.visible = fmod(t * .7 + s * .37, 3.0) > .12
         w.node.position = at
 
@@ -850,6 +877,9 @@ func pose(t: float):
             if int(here[k]) == i:
                 spot = k
         a.root.visible = spot >= 0
+        if flat:
+            a.doll.visible = spot >= 0
+            a.doll.z_index = 1 if i == int(c.who) else 0
         if spot < 0:
             continue
         var goal: float = SLOTS[here.size() - 1][spot]
@@ -861,6 +891,15 @@ func pose(t: float):
         if i == int(c.who):
             focus = Vector3(goal, 2.34 * a.tall, 0)
     shoot(c.camera, here.size(), focus, int(c.who) >= 0, e, c.fim - c.inicio)
+    if flat:
+        # O fundo anda menos que a frente quando a câmera vai para o lado.
+        place.transform.basis.z.x = -cam.position.x * .04
+        var view := cam.global_transform.affine_inverse()
+        var px := 1280.0 / cam.size
+        for a in cast:
+            if a.doll.visible:
+                var spot: Vector3 = view * Vector3(a.root.position.x, 0, 0)
+                a.doll.show_pose(a.state, Vector2(360 + spot.x * px, 640 - spot.y * px), px)
 
 func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left: float, c: Dictionary, t: float, key: String):
     var speaking: bool = i == int(c.who) and t >= c.start and t < c.end
@@ -930,6 +969,13 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
     if walk > 0:
         a.root.position.y += absf(sin(t * 11)) * .1 * walk
         lift = [.3, .3]
+    if flat:
+        var nod: float = (.05 if speaking else .025) * sin(t * (6.5 if speaking else 2.0) + i)
+        var mien := mimic(mood, key, t, i)
+        mien.merge({"t": t, "y": a.root.position.y, "turn": turn, "spin": move == "rodopia", "tilt": a.root.rotation.z - lean * signf(sin(turn)), "head": nod, "mood": mood, "reach": reach, "lift": lift,
+            "legs": [sin(t * 11) * .75 * walk, -sin(t * 11) * .75 * walk], "arms": [-sin(t * 11) * .75 * walk, sin(t * 11) * .75 * walk]})
+        a.state = mien
+        return
     for j in range(2):
         var swing := sin(t * 11 + j * PI) * .75 * walk
         a.legs[j].rotation.x = swing
@@ -942,30 +988,35 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
         head.rotation.z += .02 * sin(t * 40)
     expression(a.face, mood, key, t, i)
 
-func expression(f: Dictionary, mood: String, key: String, t: float, i: int):
+func mimic(mood: String, key: String, t: float, i: int) -> Dictionary:
     var blink := fmod(t + i * .83, 2.7) < .12 and t > .3
     var wide: float = {"surpreso": 1.22, "medo": 1.18, "bravo": .8, "triste": .84}.get(mood, 1.0)
     var brow: Array = {"bravo": [-.07, .42], "triste": [.03, -.42], "medo": [.1, -.34], "surpreso": [.17, -.1], "feliz": [.06, -.12], "animado": [.08, -.1]}.get(mood, [0.0, -.05])
     var curve: float = {"feliz": .15, "animado": .14, "bravo": -.1, "triste": -.12, "medo": -.07, "surpreso": 0.0}.get(mood, .07)
-    for k in range(2):
-        var s := 2 * k - 1
-        f.eyes[k][0].scale = Vector3(1, .07 if blink else wide, 1)
-        f.eyes[k][1].scale = Vector3.ONE * (.72 if mood in ["medo", "surpreso"] else 1.0)
-        f.eyes[k][1].position.x = .05 * sin(floorf(t * .7 + i) * 2.4)
-        f.brows[k].position.y = f.lift + .42 + brow[0]
-        f.brows[k].rotation.z = s * brow[1]
-        f.tears[k].visible = mood == "triste"
-        f.tears[k].position.y = -.05 - fmod(t * .5 + k * .4, 1.0) * .6
     var open: Array = {"A": [.8, .16], "B": [1, .32], "C": [1, .69], "D": [1.05, 1.16], "E": [.68, .8], "F": [.41, .56], "G": [.87, .36], "H": [.94, .52]}.get(key, [])
     if open.is_empty() and mood == "surpreso":
         open = [.6, .9]
+    return {"blink": blink, "wide": wide, "brow": brow, "curve": curve, "open": open, "scared": mood in ["medo", "surpreso"], "look": .05 * sin(floorf(t * .7 + i) * 2.4)}
+
+func expression(f: Dictionary, mood: String, key: String, t: float, i: int):
+    var mien := mimic(mood, key, t, i)
+    var open: Array = mien.open
+    for k in range(2):
+        var s := 2 * k - 1
+        f.eyes[k][0].scale = Vector3(1, .07 if mien.blink else mien.wide, 1)
+        f.eyes[k][1].scale = Vector3.ONE * (.72 if mien.scared else 1.0)
+        f.eyes[k][1].position.x = mien.look
+        f.brows[k].position.y = f.lift + .42 + mien.brow[0]
+        f.brows[k].rotation.z = s * mien.brow[1]
+        f.tears[k].visible = mood == "triste"
+        f.tears[k].position.y = -.05 - fmod(t * .5 + k * .4, 1.0) * .6
     f.mouth.visible = not open.is_empty()
     if not open.is_empty():
         f.mouth.scale = Vector3(open[0], open[1], 1)
     for k in range(17):
         var u := (k - 8) / 8.0
         f.smile[k].visible = open.is_empty()
-        f.smile[k].position = f.at + Vector3(u * .23, curve * (u * u - .5), -.035 * u * u)
+        f.smile[k].position = f.at + Vector3(u * .23, mien.curve * (u * u - .5), -.035 * u * u)
 
 func shoot(kind: String, count: int, focus: Vector3, single_focus: bool, e: float, length: float):
     var u := clampf(e / maxf(length, .1), 0, 1)
