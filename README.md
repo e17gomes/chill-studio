@@ -118,14 +118,16 @@ Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela ban
 
 ### Conectar canais
 
-1. Vincule TikTok e YouTube no [painel de canais do Buffer](https://account.buffer.com/channels).
+1. Vincule suas redes no [painel de canais do Buffer](https://account.buffer.com/channels).
 2. Gere uma chave seguindo o [guia de autenticação do Buffer](https://developers.buffer.com/guides/authentication.html).
 3. Abra **Contas**, informe a chave e atualize os canais.
 4. Associe cada combinação de nicho e rede ao canal correto. Confira os destinos de Chill Entretenimento, Clube dos blocos e Novela de frutas antes do primeiro envio.
 
+Redes aceitas: TikTok, YouTube Shorts, Instagram Reels, Facebook Reels, Threads, X, LinkedIn, Pinterest, Bluesky, Mastodon e Substack. No Pinterest, cada board aparece como um destino. Google Business e Start Page não recebem vídeo pelo Buffer.
+
 ### Do rascunho ao agendamento
 
-**Salvar na fila** cria uma cópia do MP4 e rascunhos separados para YouTube e TikTok. Essa etapa ainda não envia o vídeo ao Buffer.
+**Salvar na fila** cria uma cópia do MP4 e rascunhos separados para YouTube, TikTok e as demais redes com canal escolhido no nicho. Essa etapa ainda não envia o vídeo ao Buffer.
 
 Na **Agenda**, revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
 
@@ -133,7 +135,7 @@ Na **Agenda**, revise a prévia, canal, título, descrição, hashtags, classifi
 | --- | --- |
 | Mídia para envio | MP4 de até 100 MB |
 | Título | 1 a 100 caracteres |
-| Texto | Até 2.000 caracteres |
+| Texto | Até 2.000 caracteres, ou menos conforme a rede: X 280, Bluesky 300, Threads, Pinterest e Mastodon 500 |
 | Horário | Mais de 2 minutos no futuro, em horário de Brasília, UTC−3 |
 
 **Confirmar o agendamento envia a mídia ao Buffer naquele momento.** Após o aceite, o Buffer executa a publicação no horário escolhido. Você pode fechar o Studio. Confira o resultado final no painel do Buffer.
@@ -243,7 +245,7 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_revisao
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor

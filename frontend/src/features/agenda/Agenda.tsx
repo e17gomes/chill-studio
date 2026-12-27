@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarClock, Clock, Music2, Play, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
+import { CalendarClock, Clock, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Choice } from '../../components/Choice'
 import './agenda.css'
@@ -21,9 +21,9 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog'
 import { SchedulePicker } from './SchedulePicker'
+import { legenda, marcaIA, REDES, RedeIcone, temTitulo, TODAS, type Rede } from './redes'
 
 type Nicho = 'chill' | 'animacoes' | 'novelas'
-type Rede = 'tiktok' | 'youtube'
 type Situacao = 'draft' | 'sent' | 'error'
 
 interface Item {
@@ -97,7 +97,6 @@ const NICHOS: Record<Nicho, string> = {
   animacoes: 'Clube dos blocos',
   novelas: 'Novela de frutas',
 }
-const REDES: Record<Rede, string> = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
 const TAGS_POR_NICHO: Record<Nicho, string[]> = {
   chill: ['#mentalidade', '#mindset', '#viral'],
   animacoes: ['#AnimacaoInfantil', '#DesenhoAnimado', '#HistoriasInfantis', '#MundoDosBlocos'],
@@ -171,7 +170,8 @@ function tagsChill(texto: string, rede: Rede) {
   const tags = achadas.length
     ? [...new Set([...achadas.map((t) => '#' + t), '#viral'])]
     : TAGS_POR_NICHO.chill
-  return rede === 'youtube' ? [...tags.slice(0, 4), '#Shorts'] : tags.slice(0, 5)
+  if (rede === 'youtube') return [...tags.slice(0, 4), '#Shorts']
+  return tags.slice(0, REDES[rede].limite <= 500 ? 2 : 5)
 }
 
 /** Troca só as hashtags geridas pelo app; as digitadas pelo usuário ficam intactas. */
@@ -186,10 +186,14 @@ function aplicarTags(c: Campos, rede: Rede): Pick<Campos, 'texto' | 'tagsGeridas
   const padrao =
     c.nicho === 'chill'
       ? tagsChill(`${c.titulo} ${corpo}`, rede)
-      : [...TAGS_POR_NICHO[c.nicho], rede === 'youtube' ? '#Shorts' : '#ParaVoce']
+      : REDES[rede].limite <= 500
+        ? TAGS_POR_NICHO[c.nicho].slice(0, 2)
+        : [...TAGS_POR_NICHO[c.nicho], ...(rede === 'youtube' ? ['#Shorts'] : rede === 'tiktok' ? ['#ParaVoce'] : [])]
   const tagsGeridas = c.tagsAuto ? padrao.filter((t) => !usadas.has(t.toLowerCase())) : []
   return { texto: [corpo, tagsGeridas.join(' ')].filter(Boolean).join('\n\n'), tagsGeridas }
 }
+
+const excesso = (c: Campos, rede: Rede) => legenda(c.titulo, c.texto, rede).length - REDES[rede].limite
 
 const estaBloqueado = (i: Item) =>
   ['Agendado', 'Enviando', 'Conferir'].includes(i.status ?? '') || !!i.aprovado
@@ -245,6 +249,9 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   const nicho = useWatch({ control, name: 'nicho' })
   const quando = useWatch({ control, name: 'quando' })
   const infantil = useWatch({ control, name: 'infantil' })
+  const [titulo, texto] = useWatch({ control, name: ['titulo', 'texto'] })
+  const tamanho = legenda(titulo, texto, item.rede).length
+  const { nome, limite } = REDES[item.rede]
   const textoNoFoco = useRef('')
 
   // Dados novos do servidor não apagam edições ainda não salvas.
@@ -303,7 +310,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
     return {
       id: item.id,
       canal: conta?.id ?? '',
-      destino: `${REDES[item.rede]} · ${conta?.name ?? 'Sem conta'} (${NICHOS[c.nicho]})`,
+      destino: `${nome} · ${conta?.name ?? 'Sem conta'} (${NICHOS[c.nicho]})`,
       titulo: c.titulo,
       quando: c.quando.replace('T', ' '),
     }
@@ -312,6 +319,10 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   async function persistir(campos: Campos, enviar: boolean, lote: boolean) {
     if (enviar && (!campos.quando || !canal)) {
       toast.error('Confira o horário e o canal.')
+      return false
+    }
+    if (enviar && excesso(campos, item.rede) > 0) {
+      toast.error(`${nome} aceita até ${limite} caracteres. Reduza o texto.`)
       return false
     }
     if (enviar && !lote && !(await confirmar([montarAlvo(campos)]))) return false
@@ -365,7 +376,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   useImperativeHandle(ref, () => ({
     pronto: () => {
       const c = getValues()
-      return conectado && !!c.titulo.trim() && Date.parse(c.quando + '-03:00') > Date.now() + 120000
+      return conectado && !!c.titulo.trim() && excesso(c, item.rede) <= 0 && Date.parse(c.quando + '-03:00') > Date.now() + 120000
     },
     alvo: () => montarAlvo(getValues()),
     dados: () => getValues(),
@@ -396,7 +407,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
 
   async function excluir() {
     if (
-      (await ask(`Excluir o rascunho “${getValues('titulo') || 'Sem título'}” de ${REDES[item.rede]}? Ele será movido para a lixeira.`,'Mover para a lixeira'))
+      (await ask(`Excluir o rascunho “${getValues('titulo') || 'Sem título'}” de ${nome}? Ele será movido para a lixeira.`,'Mover para a lixeira'))
     )
       exclusao.mutate()
   }
@@ -415,8 +426,10 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
     <article className={`cartao ${item.rede} ${estado}${marcado ? ' marcado' : ''}`} hidden={oculto}>
       <header className="topo">
         <span className="rede">
-          <i aria-hidden="true">{item.rede === 'tiktok' ? <Music2 size={15} /> : <Play size={14} />}</i>
-          {REDES[item.rede]}
+          <i aria-hidden="true">
+            <RedeIcone rede={item.rede} />
+          </i>
+          {nome}
         </span>
         <span className="status">{item.status || 'Rascunho'}</span>
         <span className="destino">
@@ -451,7 +464,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
       <fieldset disabled={bloqueado || pendente} aria-label="Dados da publicação">
         <div className="edicao">
           <label>
-            {item.rede === 'tiktok' ? 'Título · primeira linha da legenda' : 'Título'}
+            {temTitulo(item.rede) ? 'Título' : 'Título · primeira linha da legenda'}
             <input
               type="text"
               maxLength={100}
@@ -477,6 +490,9 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
               {...register('texto', { onBlur: aoSairDoTexto })}
             />
             {errors.texto && <span className="erro">{errors.texto.message}</span>}
+            <small className={tamanho > limite ? 'erro' : undefined}>
+              {tamanho} de {limite} caracteres{temTitulo(item.rede) ? '' : ', com o título'}
+            </small>
           </label>
           {!bloqueado && (
             <label className="opcao">
@@ -512,7 +528,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
           <div className="opcoes">
             <label className="opcao">
               <input type="checkbox" {...register('ia')} />
-              Gerado com IA
+              {marcaIA(item.rede) ? 'Gerado com IA' : `Gerado com IA (só registro, não vai ao ${REDES[item.rede].curto})`}
             </label>
             <label className="opcao">
               <input
@@ -521,7 +537,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
                 disabled={nicho === 'animacoes'}
                 onChange={(e) => setValue('infantil', e.target.checked, { shouldDirty: true })}
               />
-              {item.rede === 'youtube' ? 'Para crianças' : 'Para crianças (só registro, não vai ao TikTok)'}
+              {item.rede === 'youtube' ? 'Para crianças' : `Para crianças (só registro, não vai ao ${REDES[item.rede].curto})`}
             </label>
           </div>
           {!bloqueado && (
@@ -570,7 +586,7 @@ function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: R
       ))}
       {redes.map((de) => (
         <button key={de} type="button" className="secondary" disabled={!campos.size} onClick={() => copiar(de, campos)}>
-          {de === 'tiktok' ? 'TikTok → YouTube' : 'YouTube → TikTok'}
+          {REDES[de].curto} → {redes.length === 2 ? REDES[redes.find((r) => r !== de)!].curto : 'demais'}
         </button>
       ))}
     </div>
@@ -719,7 +735,7 @@ export default function Agenda() {
     const origem = cartoes.current.get(grupo.find((i) => i.rede === de)?.id ?? '')
     const destinos = grupo.filter((i) => i.rede !== de && !estaBloqueado(i))
     if (!origem || !destinos.length) {
-      toast.error('A outra versão já foi enviada ou reservada.')
+      toast.error('As outras versões já foram enviadas ou reservadas.')
       return
     }
     for (const i of destinos) cartoes.current.get(i.id)?.receber(origem.dados(), campos)
@@ -729,7 +745,7 @@ export default function Agenda() {
   async function agendarSelecionados() {
     const alvos = selecionados.map((i) => cartoes.current.get(i.id))
     if (!alvos.length || alvos.some((c) => !c?.pronto())) {
-      toast.error('Confira as contas, títulos e horários futuros de todos os selecionados.')
+      toast.error('Confira as contas, títulos, tamanho dos textos e horários futuros de todos os selecionados.')
       return
     }
     if (!(await confirmar(alvos.map((c) => c!.alvo())))) return
@@ -821,7 +837,7 @@ export default function Agenda() {
             </button>
             <footer>
               <span>
-                O mesmo vídeo nas duas redes recebe o mesmo horário. Distribuir horários só salva os
+                O mesmo vídeo recebe o mesmo horário em todas as redes. Distribuir horários só salva os
                 rascunhos.
               </span>
             </footer>
@@ -848,8 +864,10 @@ export default function Agenda() {
               onValueChange={(v) => filtrar(v, progresso)}
               options={[
                 { value: '', label: 'Todas as redes' },
-                { value: 'tiktok', label: 'TikTok' },
-                { value: 'youtube', label: 'YouTube Shorts' },
+                ...TODAS.filter((r) => r === rede || itens.some((i) => i.rede === r)).map((r) => ({
+                  value: r,
+                  label: REDES[r].nome,
+                })),
               ]}
             />
             <Choice

@@ -7,6 +7,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '../../components/ui/pop
 import { Button } from '../../components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import { Input } from '../../components/ui/input'
+import { REDES, type Rede } from './redes'
 import './schedule.css'
 
 // Buffer 2026, local time. Sunday first.
@@ -34,8 +35,7 @@ const peaks = {
 const stamp = (date: Date) => format(date, 'yyyy-MM-dd')
 const brasilia = (ms: number) => new Date(ms - 3 * 3600000).toISOString().slice(0, 16)
 const pad = (n: number) => String(n).padStart(2, '0')
-const networks = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
-type Network = keyof typeof networks
+type Network = keyof typeof peaks
 function dateName(day: string, today: string) {
   if (day === today) return 'Hoje'
   if (day === stamp(addDays(parseISO(today), 1))) return 'Amanhã'
@@ -45,7 +45,7 @@ type Props = {
   label: string
   value: string
   change: (s: string) => void
-  network?: Network
+  network?: Rede
   disabled?: boolean
 }
 export function SchedulePicker({ label, value, change, network, disabled }: Props) {
@@ -212,9 +212,9 @@ export function SchedulePicker({ label, value, change, network, disabled }: Prop
                   Horários de maior engajamento por rede e dia da semana. Referência geral do Buffer, no
                   horário de Brasília.
                 </p>
-                {(network ? [network] : (['tiktok', 'youtube'] as Network[])).map((net) => (
+                {(network && network in peaks ? [network as Network] : (Object.keys(peaks) as Network[])).map((net) => (
                   <div key={net} className="slots">
-                    <strong>{networks[net]}</strong>
+                    <strong>{REDES[net].nome}</strong>
                     {[base, addDays(base, 1)]
                       .flatMap((d) => peaks[net][d.getDay()].map((h) => stamp(d) + 'T' + pad(h) + ':00'))
                       .filter((t) => Date.parse(t + '-03:00') > now + 120000)

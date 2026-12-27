@@ -9,9 +9,9 @@ from backend.biblioteca import armazenamento, lixeira
 from backend.biblioteca.catalog import Catalog
 from backend.cortes import capas, editor_legendas, revisao
 from backend.cortes.ajustes import options
-from backend.cortes.legendas_post import copy_for
+from backend.cortes.legendas_post import copy_for, shorten
 from backend.criacoes import diretor
-from backend.publicacao import agenda
+from backend.publicacao import agenda, publicar
 
 store=Catalog(base)
 jobs=base/'projetos'
@@ -157,13 +157,19 @@ def queue(i,name):
     key=i+'-'+p.stem[:48]
     dest=base/'fila'/(key+'.mp4')
     if not dest.exists(): shutil.copyfile(p,dest)
-    for net in ('youtube','tiktok'):
+    script=jobs/i/'roteiro.json'
+    meta=store.load(script) if script.exists() else {}
+    n=meta.get('nicho','chill')
+    config=base/'canais.json'
+    linked=store.load(config)['map'] if config.exists() else {}
+    for net,limit in publicar.redes.items():
+        # As demais redes só geram rascunho quando há um canal escolhido para o nicho.
+        if net not in ('youtube','tiktok') and not linked.get(n+'-'+net):continue
         path=dest.with_name(key+'-'+net+'.json')
         if not path.exists():
-            script=jobs/i/'roteiro.json'
-            meta=store.load(script) if script.exists() else {}
-            n=meta.get('nicho','chill')
-            store.save(path,dict(nicho=n,rede=net,arquivo=dest.name,**copy_for(p),quando='',ia=bool(meta),infantil=n=='animacoes',aprovado=False))
+            copy=copy_for(p)
+            if limit<=300:copy=dict(copy,texto=shorten(copy['texto'],100)) # sobra para título e hashtags
+            store.save(path,dict(nicho=n,rede=net,arquivo=dest.name,**copy,quando='',ia=bool(meta),infantil=n=='animacoes',aprovado=False))
     return {'ok':True}
 
 agenda.install(app,base,pool,clip)

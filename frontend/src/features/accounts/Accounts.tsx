@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, Music2, Play, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, RefreshCw } from 'lucide-react'
 import { api, client, error, names } from '../../lib/api'
 import { Choice } from '../../components/Choice'
+import { REDES, RedeIcone, TODAS } from '../agenda/redes'
 
 type Data = {
   connected: boolean
@@ -13,7 +14,6 @@ type Data = {
   channels: { id: string; name: string; service: string }[]
 }
 const icons = { chill: Clapperboard, animacoes: Box, novelas: Cherry }
-const nets = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
 export default function Accounts() {
   const { data: s, isError } = useQuery({
     queryKey: ['agenda'],
@@ -29,6 +29,8 @@ export default function Accounts() {
     enableBeforeUnload: dirty || busy,
   })
   if (!s) return <p>{isError ? 'Não foi possível consultar as contas.' : 'Carregando…'}</p>
+  const linked = (net: string) => s.channels.some((c) => c.service === net)
+  const nets = TODAS.filter((net) => net === 'tiktok' || net === 'youtube' || linked(net))
   const values = Object.fromEntries(Object.entries({ ...s.map, ...changes }).filter(([, v]) => v))
   const ids = Object.values(values),
     shared = new Set(ids).size < ids.length
@@ -157,8 +159,19 @@ export default function Accounts() {
             <h2>Destinos de publicação</h2>
             <p>Depois de vincular uma conta no Buffer, clique em “Atualizar canais”.</p>
           </div>
-          <small>{ids.length} de 6 destinos selecionados</small>
+          <small>
+            {ids.length} {ids.length === 1 ? 'destino selecionado' : 'destinos selecionados'}
+          </small>
         </div>
+        <ul className="networks" aria-label="Redes aceitas">
+          {TODAS.map((net) => (
+            <li key={net} data-linked={linked(net)}>
+              <RedeIcone rede={net} />
+              {REDES[net].nome}
+              <small>{linked(net) ? 'Conectada' : 'Sem canal'}</small>
+            </li>
+          ))}
+        </ul>
         {Object.entries(names).map(([n, name]) => {
           const Icon = icons[n as keyof typeof icons],
             count = Object.keys(values).filter((k) => k.startsWith(n + '-')).length
@@ -168,16 +181,18 @@ export default function Accounts() {
                 <Icon />
                 <div>
                   <h3>{name}</h3>
-                  <small>{['Sem destino', '1 rede selecionada', '2 redes selecionadas'][count]}</small>
+                  <small>{count === 0 ? 'Sem destino' : count === 1 ? '1 rede selecionada' : count + ' redes selecionadas'}</small>
                 </div>
               </div>
-              {Object.entries(nets).map(([net, label]) => {
+              <div className="matrixNets">
+              {nets.map((net) => {
+                const label = REDES[net].nome
                 const id = n + '-' + net,
                   opts = s.channels.filter((c) => c.service === net)
                 return (
                   <label key={net}>
                     <span className="flex items-center gap-2">
-                      {net === 'tiktok' ? <Music2 /> : <Play className="text-red-400" />}
+                      <RedeIcone rede={net} />
                       {label}
                     </span>
                     <Choice
@@ -207,6 +222,7 @@ export default function Accounts() {
                   </label>
                 )
               })}
+              </div>
             </div>
           )
         })}

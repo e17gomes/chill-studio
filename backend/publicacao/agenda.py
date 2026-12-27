@@ -11,7 +11,7 @@ from motor.roles import parts
 
 tz=timezone(timedelta(hours=-3))
 lock=threading.Lock()
-nets=('tiktok','youtube')
+nets=tuple(publicar.redes)
 niches=('chill','animacoes','novelas')
 def install(app,base,pool,clip):
     queue=base/'fila'
@@ -70,10 +70,13 @@ def install(app,base,pool,clip):
             orgs=gql('query {account {organizations {id name}}}',k)['data']['account']['organizations']
             channels=[]
             for org in orgs:
-                q='query {channels(input:{organizationId:'+json.dumps(org['id'])+'}){id name service}}'
+                q='query {channels(input:{organizationId:'+json.dumps(org['id'])+'}){id name service metadata{... on PinterestMetadata{boards{serviceId name}}}}}'
                 for c in gql(q,k)['data']['channels']:
                     if c['service'].lower() in nets:
-                        channels.append(dict(id=c['id'],org=org['id'],name=c['name'],service=c['service'].lower()))
+                        entry=dict(id=c['id'],org=org['id'],name=c['name'],service=c['service'].lower())
+                        # Pinterest exige um board: cada um vira um destino.
+                        channels+=[dict(entry,id=c['id']+'/'+b['serviceId'],name=c['name']+' · '+b['name'])
+                                   for b in (c.get('metadata') or {}).get('boards',[])] if entry['service']=='pinterest' else [entry]
         except Exception:return {'error':'Não foi possível consultar os canais. Confira a chave e a conexão.'},400
         with lock:
             keyfile.write_bytes(win32crypt.CryptProtectData(k.encode(),'Chill Studio',None,None,None,0))
@@ -114,6 +117,8 @@ def install(app,base,pool,clip):
                 j.update(tagsAuto=bool(data['tagsAuto']),tagsGeridas=data.get('tagsGeridas',[]))
             save(path,j)
             if data.get('enviar') is not True:return {'ok':True}
+            over=publicar.excess(j)
+            if over:return {'error':f'O texto passa {over} caracteres do limite desta rede.'},400
             s=settings()
             channel=s['map'].get(n+'-'+j['rede'])
             c=next((x for x in s['channels'] if x['id']==channel and x['service']==j['rede']),None)
@@ -135,6 +140,7 @@ def install(app,base,pool,clip):
             save(path,j)
             k=token()
         attempted=False
+        refusal=''
         try:
             asset=publicar.upload(payload,c['org'],k)
             attempted=True
@@ -142,6 +148,7 @@ def install(app,base,pool,clip):
             result=reply['data']['createPost']
             if result and result.get('message') and not result.get('post'):
                 attempted=False
+                refusal=result['message']
                 raise ValueError()
             j['bufferId']=result['post']['id']
             j['status']='Agendado'
@@ -153,6 +160,7 @@ def install(app,base,pool,clip):
             db.commit()
             save(path,j)
         if j['status']=='Conferir':return {'error':'Resposta incerta. Confira a fila no Buffer antes de reenviar.'},409
+        if refusal:return {'error':'O Buffer recusou: '+refusal},400
         if j['status']=='Falha':return {'error':'Falha no envio. Verifique mídia, dados da postagem e limites do Buffer.'},400
         return {'ok':True}
 
