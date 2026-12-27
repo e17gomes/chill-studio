@@ -726,15 +726,16 @@ function Editor({ initial }: { initial: Book }) {
             <section key={at}>
               <div className="line">
                 <strong>Cena {at + 1}</strong>
-                <Choice
-                  label={'Duração da cena ' + (at + 1)}
-                  value={String(c.seconds)}
-                  options={[0, 4, 6, 8].map((n) => ({
-                    value: String(n),
-                    label: n ? 'Mínimo ' + n + ' s' : 'Pela fala',
-                  }))}
-                  onValueChange={(v) => scene(at, { seconds: +v })}
-                />
+                {c.line.trim() ? (
+                  <small className="ml-auto">Dura o tempo da fala</small>
+                ) : (
+                  <Choice
+                    label={'Duração da cena ' + (at + 1)}
+                    value={String(c.seconds || 4)}
+                    options={[4, 6, 8].map((n) => ({ value: String(n), label: n + ' segundos' }))}
+                    onValueChange={(v) => scene(at, { seconds: +v })}
+                  />
+                )}
                 <Button
                   variant="danger" size="icon"
                   aria-label="Remover cena"

@@ -41,7 +41,7 @@ O instalador para se a pasta de destino já existir. Antes de atualizar uma inst
 | Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 18,7 MB | 53,7 MB |
 | Vídeo | FFmpeg e FFprobe para conversão, montagem e exportação | 186,5 MB | 444,3 MB |
 | Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,7 MB |
-| Animação e vozes | Godot, Rhubarb, Kokoro e vozes locais | 326,4 MB | 584,6 MB |
+| Animação e vozes | Godot, Rhubarb e vozes locais do Supertonic | 326,4 MB | 584,6 MB |
 
 Valores aproximados da distribuição Windows x64, em MB decimais. Todos os componentes juntos ocupam cerca de **1,66 GB** antes dos projetos. Reserve espaço adicional para extração, mídia original, renderizações temporárias e cópias da fila.
 
@@ -303,4 +303,4 @@ O primeiro script separa os módulos e gera o manifesto de integridade. O segund
 
 ## Créditos
 
-O diretório `clipsmith/` inclui uma cópia adaptada dos scripts do [Clipsmith de Mocdew e colaboradores](https://github.com/Mocdew/ai-clipper), baseada na revisão `8aa812e394ca186fd419e68d9a491aca15546577`. Consulte a [licença MIT original](clipsmith/LICENSE). Os modelos e binários externos têm termos de distribuição próprios.
+O diretório `clipsmith/` inclui uma cópia adaptada dos scripts do [Clipsmith de Mocdew e colaboradores](https://github.com/Mocdew/ai-clipper), baseada na revisão `8aa812e394ca186fd419e68d9a491aca15546577`. Consulte a [licença MIT original](clipsmith/LICENSE). As vozes usam o [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), da Supertone, com modelo sob licença OpenRAIL-M; para preparar uma cópia do código, instale `supertonic==1.2.2` em `motor/voz` e coloque o modelo em `motor/supertonic3`. Os modelos e binários externos têm termos de distribuição próprios.

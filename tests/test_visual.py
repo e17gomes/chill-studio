@@ -1,5 +1,6 @@
 import unittest
-from backend.criacoes import gabarito, visual
+from concurrent.futures import ThreadPoolExecutor
+from backend.criacoes import gabarito, palco, visual
 from backend.criacoes.visual import lugar, personagem, resolver
 
 CAST=[dict(name='Mia'),dict(name='Téo'),dict(name='Bento')]
@@ -7,13 +8,23 @@ CAST=[dict(name='Mia'),dict(name='Téo'),dict(name='Bento')]
 class Visual(unittest.TestCase):
     def test_personagem(self):
         d=personagem(dict(name='Mia',look='Gata roxa de óculos amarelos, capa vermelha e cartola preta, pequena',voice='aguda'))
-        self.assertEqual((d['especie'],d['pele'],d['voz']),('gato','7d3fc4','pf_dora'))
+        self.assertEqual((d['especie'],d['pele'],d['voz']),('gato','7d3fc4','F2'))
         self.assertEqual({a['tipo']:a['cor'] for a in d['acessorios']},{'oculos':'ffd034','capa':'dd2540','cartola':'26222f'})
         self.assertLess(d['altura'],1);self.assertGreater(d['tom'],1)
         d=personagem(dict(name='Amora',look='Cabeça de framboesa, pele rubi, cabelo verde ondulado, vestido vinho. Casada com Bento.'))
         self.assertEqual((d['especie'],d['cabelo'],d['cabelo_cor'],d['roupa'],d['roupa_cor']),('framboesa','ondulado','3aa454','vestido','7b1838'))
         self.assertEqual(personagem(dict(name='Lia',look='jaqueta laranja'))['especie'],'humano')
         self.assertEqual(personagem({}),personagem({}))
+
+    def test_cada_um_com_a_sua_voz(self):
+        cast=[]
+        for look in ('menina','mulher','moça','senhora','homem','rapaz','rei'):
+            cast.append(personagem(dict(look=look),[c['voz'] for c in cast]))
+        voices=[c['voz'] for c in cast]
+        self.assertEqual(len(set(voices)),7)
+        self.assertEqual([v[0] for v in voices],list('FFFFMMM'))
+        self.assertNotIn('M2',voices,'M2 é do narrador')
+        self.assertEqual([c['tom'] for c in cast][:2],[1.1,1])
 
     def test_gabarito(self):
         """Tudo o que o gabarito manda a IA escrever precisa ser reconhecido pelo palco."""
@@ -45,5 +56,18 @@ class Visual(unittest.TestCase):
     def test_lugar_lido_da_acao_nao_reinicia(self):
         places,s=resolver(CAST,[dict(action='Cozinha escura. Mia fala.'),dict(action='Bento entra na cozinha.'),dict(action='Mia aponta.')])
         self.assertEqual((len(places),places[0]['luz']),(1,'penumbra'))
+
+    @unittest.skipUnless(list(palco.base.glob('Godot*console.exe')),'sem o Godot')
+    def test_desenho_2d(self):
+        # O palco desenha todo o vocabulário em 2D; quadro() acusa qualquer erro do Godot.
+        roda=lambda items,i:list(items)[i%len(items)]
+        elenco=[dict(personagem(dict(name=f'P{i}',look='')),especie=e,fruta=e in visual.FRUTAS,cabelo=roda(visual.CABELOS,i),roupa=roda([*visual.ROUPAS,'nenhum'],i),
+            bloco=i%9==8,acessorios=[dict(tipo=roda(visual.ACESSORIOS,k),cor='dd2540') for k in (i,i+9)]) for i,e in enumerate(['humano',*visual.ESPECIES])]
+        def cena(i):
+            fala=dict(lugar=0,who=0,line='Oi',cast=[0,1,2,3],camera='',inicio=0,fim=4,start=0,end=4,cues=[dict(start=0,end=4,value='XABCDEFG'[i//4%8])],
+                moves={str(k):roda(visual.ACOES,i+k) for k in range(4)},moods={str(k):roda(visual.EMOCOES,i+k) for k in range(4)})
+            return palco.quadro(dict(visual='2d',elenco=[roda(elenco,i+k) for k in range(4)],lugares=[lugar('sala')],quadro=1.1,lines=[fala]))
+        with ThreadPoolExecutor(3) as ex:
+            for foto in ex.map(cena,range(0,len(elenco),4)):self.assertEqual(foto[:2],b'\xff\xd8')
 
 if __name__=='__main__':unittest.main()

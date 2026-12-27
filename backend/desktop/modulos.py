@@ -9,6 +9,7 @@ labels={
  'animacao':('Animação e vozes','Godot, sincronia labial e vozes locais. Requer Vídeo.')}
 def ready(k):
     if k=='video':return all(shutil.which(tool) for tool in ('ffmpeg','ffprobe'))
+    if k=='animacao' and not (root/'motor/supertonic3/onnx/vocoder.onnx').is_file():return False
     if packs.exists():return (root/('.installed-'+k)).is_file()
     if k=='animacao':return (root/'motor/voz/Scripts/python.exe').is_file() and bool(list(root.glob('motor/Godot*console.exe')))
     return bool(importlib.util.find_spec('faster_whisper')) and (root/'clipsmith/scripts/clipper_cli.py').is_file()
