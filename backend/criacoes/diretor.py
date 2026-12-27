@@ -109,9 +109,10 @@ def montar_palco(j):
         if not (text(s.get('action'),1000) and text(s.get('line'),300) and text(s.get('place'),500)):abort(400)
         if not all(text(s.get(k),500) for k in ('who','camera','move','mood')):abort(400)
     places,resolved=visual.resolver(actors,scenes)
-    cast=[visual.personagem(a) for a in actors]
+    cast=[]
+    for a in actors:cast.append(visual.personagem(a,[c['voz'] for c in cast]))
     for s in resolved:
-        voice=cast[s['who']] if s['who']>=0 else dict(voz='pm_santa',tom=1)
+        voice=cast[s['who']] if s['who']>=0 else dict(voz='M2',tom=1)
         s.update(voz=voice['voz'],tom=voice['tom'])
     return cast,places,resolved
 

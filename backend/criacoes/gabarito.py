@@ -66,7 +66,7 @@ CAMPOS DA CENA
 - camera: {', '.join(visual.CAMERAS)} ou "".
 - move: parado, {', '.join(visual.ACOES)} ou "".
 - mood: neutro, {', '.join(visual.EMOCOES)} ou "".
-- seconds: 0 (duração da fala), 4, 6 ou 8.
+- seconds: duração da cena sem fala: 4, 6 ou 8. Com fala use 0, a cena dura o tempo da fala.
 Em camera, move e mood, "" deixa o Studio escolher.
 
 O QUE O STUDIO SABE DESENHAR

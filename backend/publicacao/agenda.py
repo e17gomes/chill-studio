@@ -39,14 +39,14 @@ def install(app,base,pool,clip):
         j=request.get_json()
         lines=[s.strip() for s in j['script'].splitlines() if s.strip()]
         if not lines or len(lines)>100 or len(j['script'])>10000 or not 0<len(j['titulo'].strip())<=36 or j['nicho'] not in niches[1:]:abort(400)
-        voices=('pf_dora','pm_alex','pm_santa')
-        if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','pm_santa') not in voices: abort(400)
+        voices=tuple(g+str(n) for g in 'FM' for n in range(1,6))
+        if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','M2') not in voices: abort(400)
         if j.get('art','voxel') not in ('voxel','avatar','robots','cartoon2d'): abort(400)
         if j.get('cenario','auto') not in ('auto','dia','floresta','noite','praia','cidade'): abort(400)
         plan=j.get('scenePlan')
         if plan is not None and (not isinstance(plan,list) or len(plan)!=len(list(parts(j))) or any(x not in ('dia','floresta','noite','praia','cidade') for x in plan)): abort(400)
         if j['nicho']=='novelas': j['art']='fruit'
-        if j.get('voiceA','pf_dora') not in voices or j.get('voiceB','pm_alex') not in voices: abort(400)
+        if j.get('voiceA','F1') not in voices or j.get('voiceB','M4') not in voices: abort(400)
         if str(j.get('speed',1)) not in ('0.9','1','1.0','1.1'): abort(400)
         if any(not re.search(r'\w',text) for _,text,_ in parts(j)): abort(400)
         p=base/'projetos'/uuid.uuid4().hex

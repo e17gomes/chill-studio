@@ -16,9 +16,16 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/ta
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 
 const voices = [
-  { value: 'pf_dora', label: 'Dora' },
-  { value: 'pm_alex', label: 'Alex' },
-  { value: 'pm_santa', label: 'Santa' },
+  { value: 'F1', label: 'Feminina 1 · média' },
+  { value: 'F2', label: 'Feminina 2 · aguda' },
+  { value: 'F3', label: 'Feminina 3 · média' },
+  { value: 'F4', label: 'Feminina 4 · aguda' },
+  { value: 'F5', label: 'Feminina 5 · grave' },
+  { value: 'M1', label: 'Masculina 1 · aguda' },
+  { value: 'M2', label: 'Masculina 2 · grave' },
+  { value: 'M3', label: 'Masculina 3 · grave' },
+  { value: 'M4', label: 'Masculina 4 · média' },
+  { value: 'M5', label: 'Masculina 5 · grave' },
 ]
 const episode = z.object({
   art: z.string(),
@@ -53,9 +60,9 @@ function Stories() {
       art: 'voxel',
       cenario: 'auto',
       mode: 'auto',
-      voiceN: 'pm_santa',
-      voiceA: 'pf_dora',
-      voiceB: 'pm_alex',
+      voiceN: 'M2',
+      voiceA: 'F1',
+      voiceB: 'M4',
       speed: '1',
       script: '',
     },

@@ -63,7 +63,7 @@ def paint(text,nouns,colors=CORES):
 
 def pick(seed,items):return items[zlib.crc32(seed.encode())%len(items)]
 
-def personagem(actor):
+def personagem(actor,usadas=()):
     look=norm(actor.get('look'));voice=norm(actor.get('voice'));name=norm(actor.get('name'))
     species=hits(look,{k:v[0] for k,v in ESPECIES.items()})
     kind=species[0][1] if species else 'humano'
@@ -94,7 +94,12 @@ def personagem(actor):
     width=1.25 if re.search(r'\b(gord[oa]|gordinh[oa]|fofinh[oa]|robust[oa]|forte|musculos[oa])\b',look) else .85 if re.search(r'\b(magr[oa]|esguio|esbelt[oa])\b',look) else 1.0
     pitch=1.0
     if re.search(r'\b(grave|grossa|profunda|rouca)\b',voice) or size>1.2:pitch=.88
-    elif re.search(r'\b(agud[oa]|fin[oa]|infantil|crianca|menin[oa]|estridente)\b',voice) or size<.9:pitch=1.18
+    elif re.search(r'\b(agud[oa]|fin[oa]|infantil|crianca|menin[oa]|estridente)\b',voice) or size<.9:pitch=1.1
+    # M2 é do narrador. O tom só sobe para criança e bichinho; o resto é a própria voz.
+    voices=(('F2','F4','F1','F3','F5') if pitch>1 else ('F5','F3','F1','F4','F2') if pitch<1 else ('F1','F3','F4','F2','F5')) if female else (
+        ('M1','M4','M3','M5') if pitch>1 else ('M5','M3','M4','M1') if pitch<1 else ('M4','M1','M3','M5'))
+    voz=next((v for v in voices if v not in usadas),voices[len(usadas)%len(voices)])
+    tom=1.1 if size<.9 or re.search(r'\b(infantil|crianca|menin[oa])\b',look+' '+voice) else 1
     outfit=clothes[0][1] if clothes else ('vestido' if female and kind in FRUTAS else 'terno' if kind in FRUTAS else 'nenhum' if kind in ('fantasma','esqueleto','robo') else 'camisa')
     seen=[]
     for _,key in extras:
@@ -105,7 +110,7 @@ def personagem(actor):
         roupa_cor=colors.get('roupa') or ('1c2f66' if outfit=='terno' else pick(name+'r',['f37225','228ba1','7d3fc4','3aa454','dd2540','f0b92e'])),
         calca=colors.get('calca','2b2740'),sapato=colors.get('sapato','fff5cf'),
         acessorios=[dict(tipo=k,cor=colors.get(k) or COR_PADRAO[k]) for k in seen],altura=size,largura=width,
-        voz='pf_dora' if female else 'pm_santa' if pitch<1 else 'pm_alex',tom=pitch)
+        voz=voz,tom=tom)
 
 ITENS={'arvore':'arvores?','pinheiro':'pinheiros?','palmeira':'palmeiras?|coqueiros?','predio':'predios?|arranha-ceus?','casa':'casas?|casinhas?|cabana|vila',
  'montanha':'montanhas?|colinas?|morros?','castelo':'castelos?|torres?','nuvem':'nuvens|nuvem','flor':'flor(?:es|ido|ida)?','pedra':'pedras?|rochas?',
@@ -226,7 +231,7 @@ def resolver(series_actors,scenes):
 
 def resumo_personagem(d):
     parts=[d['especie']]+(['cabelo '+d['cabelo']] if d['cabelo']!='nenhum' else [])+([d['roupa']] if d['roupa']!='nenhum' else [])
-    return ' · '.join(parts+[a['tipo'] for a in d['acessorios']]+['voz '+('feminina' if d['voz']=='pf_dora' else 'masculina')])
+    return ' · '.join(parts+[a['tipo'] for a in d['acessorios']]+['voz '+('feminina' if d['voz'][0]=='F' else 'masculina')])
 
 def resumo_cena(places,scene,actors):
     p=places[scene['lugar']]

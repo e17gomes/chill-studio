@@ -9,8 +9,8 @@ def parts(job):
         role = tag[1].lower()[0] if tag else ''
         text = line[tag.end():] if tag else line
         if mode == 'narrator' or (mode == 'auto' and (role == 'n' or (not role and len(lines)==1))):
-            yield 2, text, job.get('voiceN','pm_santa')
+            yield 2, text, job.get('voiceN','M2')
         else:
             speaker = {'a':0,'b':1}.get(role,turn)
-            yield speaker, text, job.get('voiceB','pm_alex') if speaker else job.get('voiceA','pf_dora')
+            yield speaker, text, job.get('voiceB','M4') if speaker else job.get('voiceA','F1')
             turn = 1-speaker

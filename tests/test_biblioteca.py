@@ -101,7 +101,7 @@ with sync_playwright() as pw:
     page.get_by_role('switch', name='Renderizar trecho 2').click()
     page.get_by_role('button', name='Renderizar 1 corte').click()
     modal.get_by_role('button', name='Renderizar').click()
-    page.get_by_text('Cortes adicionados à fila.').wait_for()
+    page.get_by_text('Começou! Acompanhe o progresso na biblioteca.').wait_for()
     sent = last(page, '/api/revisao/b/aprovar')['itens']
     assert [x['id'] for x in sent if x['selected']] == [1] and sent[0]['framing'][0]['mode'] == 'dupla'
 
