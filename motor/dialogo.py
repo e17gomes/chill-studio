@@ -79,6 +79,6 @@ write(p/'vozes.wav',np.concatenate(audio))
 if cenas:
     for a,b in zip(timeline,timeline[1:]): a['fim']=b['inicio']
     timeline[-1]['fim']=frames/24
-(p/'palco.json').write_text(json.dumps(dict(elenco=j['elenco'],lugares=j['lugares'],subs=j['subs'],frames=frames,lines=timeline),ensure_ascii=False) if cenas else json.dumps(dict(kids=kids,art=j.get('art','voxel' if kids else 'fruit'),cenario='dia' if scene=='auto' else scene,frames=frames,lines=timeline),ensure_ascii=False),encoding='utf8')
+(p/'palco.json').write_text(json.dumps(dict(elenco=j['elenco'],lugares=j['lugares'],subs=j['subs'],visual=j.get('visual'),frames=frames,lines=timeline),ensure_ascii=False) if cenas else json.dumps(dict(kids=kids,art=j.get('art','voxel' if kids else 'fruit'),cenario='dia' if scene=='auto' else scene,frames=frames,lines=timeline),ensure_ascii=False),encoding='utf8')
 (p/'fala.wav').unlink(missing_ok=True)
 

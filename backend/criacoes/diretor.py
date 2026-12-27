@@ -99,6 +99,7 @@ def assemble(p,media,scenes,subs):
 def montar_palco(j):
     """Valida elenco e cenas e devolve tudo resolvido para o palco."""
     actors,scenes=j.get('actors'),j.get('scenes')
+    if j.get('visual') not in (None,'2d','3d'):abort(400)
     if not isinstance(actors,list) or not 1<=len(actors)<=20 or not isinstance(scenes,list) or not 1<=len(scenes)<=100:abort(400)
     def text(v,limit):return v is None or isinstance(v,str) and len(v)<=limit
     for a in actors:
@@ -186,8 +187,8 @@ def install(app,base,pool):
             return dict(scenes=scenes,provider=provider)
         except (ValueError,TypeError,AttributeError):return {'error':'A IA retornou cenários fora do formato esperado.'},502
 
-    def imagem(cast,places,line):
-        try:raw=palco.quadro(dict(elenco=cast,lugares=places,quadro=line['quadro'],lines=[line]))
+    def imagem(cast,places,line,visual):
+        try:raw=palco.quadro(dict(visual=visual,elenco=cast,lugares=places,quadro=line['quadro'],lines=[line]))
         except Exception:
             traceback.print_exc()
             return None
@@ -202,17 +203,17 @@ def install(app,base,pool):
         s=scenes[n]
         # Um instante no meio da cena, com a boca aberta de quem fala.
         s.update(inicio=0,fim=4,start=0,end=4 if s['line'] else 0,quadro=2.1,cues=[dict(start=0,end=4,value='D')] if s['line'] else [])
-        image=imagem(cast,places,s)
+        image=imagem(cast,places,s,j.get('visual'))
         if not image:return {'error':'O palco 3D não respondeu. Confira o módulo Animação.'},502
         return dict(image=image,lido=visual.resumo_cena(places,s,j['actors']))
 
     @app.post('/api/diretor/personagem')
     def preview_actor():
         j=request.get_json()
-        cast,_,_=montar_palco(dict(actors=[j],scenes=[{}]))
+        cast,_,_=montar_palco(dict(actors=[j],scenes=[{}],visual=j.get('visual')))
         line=dict(lugar=0,who=-1,line='',cast=[0],camera='close',moves={'0':'acena'},moods={'0':'feliz'},inicio=0,fim=4,start=0,end=0,quadro=1.2,cues=[])
         place=dict(nome='estudio',interior=True,ceu='8fa8d8',chao='6f86b8',luz='dia',clima=[],itens=[])
-        image=imagem(cast,[place],line)
+        image=imagem(cast,[place],line,j.get('visual'))
         if not image:return {'error':'O palco 3D não respondeu. Confira o módulo Animação.'},502
         return dict(image=image,lido=visual.resumo_personagem(cast[0]))
 
@@ -226,7 +227,7 @@ def install(app,base,pool):
         p=base/'projetos'/uuid.uuid4().hex
         p.mkdir()
         script='\n'.join(s['line'] for s in scenes if s['line']) or title
-        store.save(p/'roteiro.json',dict(titulo=title,nicho=j['nicho'],script=script,subs=bool(j.get('subs')),elenco=cast,lugares=places,cenas=scenes))
+        store.save(p/'roteiro.json',dict(titulo=title,nicho=j['nicho'],script=script,subs=bool(j.get('subs')),visual=j.get('visual'),elenco=cast,lugares=places,cenas=scenes))
         (p/'nome').write_text(title,encoding='utf8')
         (p/'estado').write_text('Na fila')
         pool.submit(palco.render,p)

@@ -10,7 +10,14 @@ from backend import studio
 from backend.biblioteca.catalog import Catalog
 from backend.criacoes import diretor
 
-SCRIPT='''[Cozinha azul à noite] Lia entra correndo. Câmera aproxima.
+SCRIPT='''Título: Demo
+Série: Noites da Lia
+Estilo: 2D infantil
+Personagens:
+Lia: menina de tranças
+Nico: robô azul, voz grave
+
+[Cozinha azul à noite] Lia entra correndo. Câmera aproxima.
 Lia (com medo): Tem alguém lá fora!
 Nico: Deixa comigo.
 [Floresta com vagalumes]
@@ -55,7 +62,7 @@ def test():
             app.add_url_rule(route,view_func=func)
         client=app.test_client()
         actor=dict(name='Mia',look='gata')
-        for bad in (dict(actors=[]),dict(scenes=[]),dict(scenes=[{}]*101),dict(scenes=[dict(seconds=5)]),dict(scenes=[dict(line='x'*301)]),dict(titulo=''),dict(nicho='chill'),dict(scenes=[dict(line='...')]),dict(actors=[dict(name='x',look='y'*2001)])):
+        for bad in (dict(actors=[]),dict(scenes=[]),dict(scenes=[{}]*101),dict(scenes=[dict(seconds=5)]),dict(scenes=[dict(line='x'*301)]),dict(titulo=''),dict(visual='4d'),dict(nicho='chill'),dict(scenes=[dict(line='...')]),dict(actors=[dict(name='x',look='y'*2001)])):
             assert client.post('/api/diretor/gerar',json=dict(dict(titulo='T',nicho='animacoes',actors=[actor],scenes=[{}]),**bad)).status_code==400,bad
         assert client.post('/api/diretor/previa',json=dict(actors=[actor],scenes=[{}],index=1)).status_code==400
         full=dict(titulo='Longo',nicho='animacoes',actors=[dict(actor,look='gata roxa '*200)]*20,scenes=[dict(line='Oi')]*100)
@@ -76,23 +83,25 @@ def test():
                 def shot(n):
                     if shots:p.locator('.director').screenshot(path=f'{shots}/{n}.png')
                 p.locator('.seriesPicker summary').click()
-                click('+ Infantil')
+                click('+ Série')
+                assert not p.get_by_text('Amora').count() and not p.get_by_text('Bento').count(),'série nova não traz elenco pronto'
+                # Roteiro em texto vira série, elenco, visual e cenas
+                p.get_by_label('Roteiro',exact=True).last.fill(SCRIPT)
+                shot('roteiro')
+                click('Transformar em cenas')
+                p.get_by_text('Entendi: 2D · infantil · novos no elenco: Lia, Nico, Zuri').wait_for()
+                p.locator('.director .scenes button').filter(has_text='Cena 4').wait_for()
+                assert p.locator('.director .scenes button').count()==5
                 # Personagem descrito e criado dentro do app
-                p.locator('.director details summary').filter(has_text='Lia').click()
+                p.locator('[data-step=elenco]').click()
+                assert p.get_by_label('Nome da série').input_value()=='Noites da Lia'
+                p.locator('.director details:not(.seriesPicker) summary').filter(has_text='Lia').click()
                 p.get_by_label('Como é este personagem?').first.fill('Coelha branca de vestido amarelo')
                 click('Criar personagem')
                 p.get_by_text('Entendi: coelho').wait_for()
-                assert frame.call_args.args[0]['elenco'][0]['roupa_cor']=='ffd034'
+                assert frame.call_args.args[0]['elenco'][0]['roupa_cor']=='ffd034' and frame.call_args.args[0]['visual']=='2d'
                 shot('elenco')
-                # Roteiro em texto vira cenas
-                p.locator('[data-step=roteiro]').click()
-                click('Escrever')
-                p.get_by_label('Roteiro',exact=True).last.fill(SCRIPT)
-                p.get_by_label('Título').fill('Demo')
-                shot('roteiro')
-                click('Transformar em cenas')
-                p.locator('.director .scenes button').filter(has_text='Cena 4').wait_for()
-                assert p.locator('.director .scenes button').count()==5
+                p.locator('[data-step=cenas]').click()
                 click('Ver esta cena')
                 p.get_by_text('fala: Lia').wait_for()
                 shot('cenas')
@@ -102,7 +111,7 @@ def test():
                 assert p.evaluate('document.documentElement.scrollWidth')<=390
                 # Renomear leva junto as cenas
                 p.locator('[data-step=elenco]').click()
-                p.locator('.director details summary').filter(has_text='Lia').click()
+                p.locator('.director details:not(.seriesPicker) summary').filter(has_text='Lia').click()
                 name=p.get_by_label('Personagem',exact=True).first
                 name.fill('Luna');name.blur()
                 p.locator('[data-step=montar]').click()
@@ -113,6 +122,7 @@ def test():
                 job=next(json.loads(f.read_text(encoding='utf8')) for f in studio.jobs.glob('*/roteiro.json') if '"Demo"' in f.read_text(encoding='utf8'))
                 assert [a['nome'] for a in job['elenco']]==['Luna','Nico','Zuri']
                 assert [l['nome'] for l in job['lugares']]==['cozinha','floresta']
+                assert job['visual']=='2d' and job['elenco'][1]['especie']=='robo'
                 c=job['cenas']
                 assert [x['who'] for x in c]==[0,1,-1,2] and [x['lugar'] for x in c]==[0,0,1,1]
                 assert c[0]['moves']['0']=='pula' and c[0]['moods']['0']=='medo' and c[0]['camera']=='aproxima'
@@ -120,6 +130,20 @@ def test():
                 p.locator('.director').wait_for()
                 saved=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
                 assert len(saved)==2 and saved[1]['actors'][0]['name']=='Luna'
+                # Excluir: cancelar mantém; confirmar grava na hora; sem séries, volta a em branco
+                read=lambda:json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
+                def drop(what,ok=True):
+                    if not p.locator('.seriesPicker[open]').count():p.locator('.seriesPicker summary').click()
+                    p.locator('.seriesPicker').get_by_role('button',name=what,exact=True).click()
+                    d=p.get_by_role('alertdialog');d.get_by_role('button',name=what if ok else 'Cancelar',exact=True).click();d.wait_for(state='hidden')
+                    p.locator('.director:not([disabled])').wait_for()
+                drop('Excluir série',False);assert len(read())==2
+                drop('Excluir série');assert [x['actors'] and x['actors'][0]['name'] for x in read()]==['Luna']
+                shot('excluir')
+                drop('Excluir episódio');assert read()[0]['episodes']==[dict(title='',idea='',memory='',scenes=[])]
+                drop('Excluir série');assert read()==[]
+                p.get_by_label('Roteiro',exact=True).last.wait_for()
+                assert studio.jobs.joinpath(old).exists() and len(list(studio.jobs.glob('*')))==3,'vídeos gerados ficam'
                 assert not errors,errors
                 browser.close()
             pool.submit(lambda:None).result()

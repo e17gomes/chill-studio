@@ -8,14 +8,17 @@ import { Choice } from '../../components/Choice'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import {
   cameras,
+  describe,
   episode,
+  guess,
   instruction,
   moods,
   moves,
-  outline,
   readScript,
+  restyle,
   schema,
   series,
+  visual,
   type Actor,
   type Book,
   type Episode,
@@ -61,7 +64,7 @@ function Editor({ initial }: { initial: Book }) {
       models[0]?.value ??
       '',
   )
-  const [method, setMethod] = useState(models.length ? 'ai' : 'manual')
+  const [method, setMethod] = useState('manual')
   const [subs, setSubs] = useState(true)
   const s = all[index],
     e = s.episodes[num],
@@ -72,9 +75,9 @@ function Editor({ initial }: { initial: Book }) {
   const c: Scene | undefined = scenes[at]
   // A chave é o próprio conteúdo: mudou a descrição, a imagem antiga deixa de valer.
   const [shots, setShots] = useState<Record<string, Shot>>({})
-  const actorKey = (a: Actor) => JSON.stringify([a.name, a.look, a.voice])
-  const sceneKey = JSON.stringify([s.actors, scenes.slice(0, at + 1)])
-  const ready = !!e.title.trim() && scenes.length > 0
+  const actorKey = (a: Actor) => JSON.stringify([a.name, a.look, a.voice, visual(s)])
+  const sceneKey = JSON.stringify([visual(s), s.actors, scenes.slice(0, at + 1)])
+  const ready = !!e.title.trim() && scenes.length > 0 && s.actors.length > 0
   function go(next: string) {
     setStep(next)
     // O botão clicado sai da tela com a etapa; o foco segue para a aba aberta.
@@ -149,37 +152,75 @@ function Editor({ initial }: { initial: Book }) {
       })),
     })
   }
-  async function replace({ actors = [], ...p }: Partial<Episode> & { actors?: Actor[] }) {
+  async function replace(p: Partial<Episode>, found: Partial<Series>) {
     if (scenes.length && !(await ask('Substituir as cenas deste episódio?','Substituir cenas'))) return
-    const fresh = actors.filter((a) => !s.actors.some((b) => b.name.toLowerCase() === a.name.toLowerCase()))
-    change({
-      actors: [...s.actors, ...fresh].slice(0, 20),
-      episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)),
-    })
-    if (fresh.length) toast.message('Novos no elenco: ' + fresh.map((a) => a.name).join(', '))
+    const next = { ...s, ...found }
+    const fresh = next.actors.filter((a) => !s.actors.some((b) => b.name.toLowerCase() === a.name.toLowerCase()))
+    change({ ...found, episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)) })
+    toast.message(
+      'Entendi: ' + visual(next).toUpperCase() + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
+        (fresh.length ? ' · novos no elenco: ' + fresh.map((a) => a.name).join(', ') : ''),
+    )
     reset()
     go('cenas')
   }
   async function parse(text: string) {
     try {
-      await replace(
-        schema.parse(
-          JSON.parse(
-            text
-              .trim()
-              .replace(/^```(?:json)?/i, '')
-              .replace(/```$/, ''),
-          ),
+      const { actors = [], series: name, visual: look, kind, ...p } = schema.parse(
+        JSON.parse(
+          text
+            .trim()
+            .replace(/^```(?:json)?/i, '')
+            .replace(/```$/, ''),
         ),
       )
+      // O pedido escrito vale mais que a escolha da IA, e ela só decide pela série que ainda está vazia.
+      const asked = guess(e.idea)
+      const empty = !s.actors.length
+      const style = asked.visual ?? (empty && !s.style ? look : undefined)
+      await replace(p, {
+        name: s.name || name || '',
+        kind: asked.kind ?? (empty && kind ? kind : s.kind),
+        style: style ? restyle(s.style, style) : s.style,
+        actors: actors.reduce((cast, a) => describe(cast, a.name, a.look, a.voice), s.actors).slice(0, 20),
+      })
     } catch {
       toast.error('Confira o JSON. Use title, memory e scenes com action e line.')
     }
   }
-  function add(kids: boolean) {
-    edit([...all, series(kids)], all.length, 0)
+  function add() {
+    edit([...all, series()], all.length, 0)
     reset()
-    setStep('elenco')
+    setStep('roteiro')
+  }
+  /** Grava antes de tirar da tela: se falhar, nada some. */
+  async function drop(next: Series[], i: number, n: number) {
+    await save(next)
+    const shown = next.length ? next : [series()]
+    setAll(shown)
+    setIndex(i)
+    setNum(n)
+    setStep(shown[i].episodes[n].scenes.length ? 'cenas' : 'roteiro')
+    reset()
+  }
+  async function dropSeries() {
+    const n = s.episodes.length
+    if (!(await ask(
+      `Excluir a série “${s.name || 'Sem nome'}” com ${n} episódio${n > 1 ? 's' : ''} e o elenco? Não dá para desfazer. Os vídeos já gerados continuam na biblioteca.`,
+      'Excluir série',
+    ))) return
+    const next = all.filter((_, i) => i !== index)
+    const i = Math.max(0, index - 1)
+    await task('Excluindo…', () => drop(next, i, (next[i]?.episodes.length ?? 1) - 1))
+  }
+  async function dropEpisode() {
+    if (!(await ask(
+      `Excluir o episódio ${num + 1}${e.title ? ' “' + e.title + '”' : ''}? Não dá para desfazer. O vídeo já gerado continua na biblioteca.`,
+      'Excluir episódio',
+    ))) return
+    const rest = s.episodes.filter((_, i) => i !== num)
+    const next = all.map((v, i) => (i === index ? { ...s, episodes: rest.length ? rest : [episode()] } : v))
+    await task('Excluindo…', () => drop(next, index, Math.max(0, num - 1)))
   }
   const opts = (items: string[]) => items.map((label, i) => ({ label, value: String(i) }))
   return (
@@ -187,7 +228,7 @@ function Editor({ initial }: { initial: Book }) {
       <div className="line head">
         <h2>Diretor</h2>
         <small role="status" data-dirty={dirty || !!busy}>
-          {busy || (dirty ? 'Alterações pendentes' : version ? 'Salvo neste PC' : 'Exemplo local')}
+          {busy || (dirty ? 'Alterações pendentes' : version ? 'Salvo neste PC' : 'Nova série')}
         </small>
         <button
           className={dirty ? 'primary' : 'secondary'}
@@ -205,7 +246,7 @@ function Editor({ initial }: { initial: Book }) {
               {e.title ? ' / ' + e.title : ''}
             </strong>
           </span>
-          <span>Trocar ou criar</span>
+          <span>Trocar, criar ou excluir</span>
         </summary>
         <div className="pair">
           <div>
@@ -214,7 +255,7 @@ function Editor({ initial }: { initial: Book }) {
               <Choice
                 label="Série"
                 value={String(index)}
-                options={opts(all.map((a, i) => i + 1 + ' · ' + a.name))}
+                options={opts(all.map((a, i) => i + 1 + ' · ' + (a.name || 'Sem nome')))}
                 onValueChange={(v) => {
                   setIndex(+v)
                   setNum(all[+v].episodes.length - 1)
@@ -224,8 +265,10 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
             <div className="new">
-              <button onClick={() => add(false)}>+ Novela</button>
-              <button onClick={() => add(true)}>+ Infantil</button>
+              <button onClick={add}>+ Série</button>
+              <button className="danger" onClick={dropSeries}>
+                Excluir série
+              </button>
             </div>
           </div>
           <div>
@@ -253,6 +296,9 @@ function Editor({ initial }: { initial: Book }) {
                 }}
               >
                 + Episódio
+              </button>
+              <button className="danger" onClick={dropEpisode}>
+                Excluir episódio
               </button>
             </div>
           </div>
@@ -282,6 +328,9 @@ function Editor({ initial }: { initial: Book }) {
             Nome da série
             <input value={s.name} maxLength={60} onChange={(ev) => change({ name: ev.target.value })} />
           </label>
+          {!s.actors.length && (
+            <p className="empty">Ninguém ainda. O elenco sai do roteiro, ou adicione um personagem aqui.</p>
+          )}
           {s.actors.map((a, i) => (
             <details key={i}>
               <summary>{a.name || 'Personagem ' + (i + 1)}</summary>
@@ -321,7 +370,7 @@ function Editor({ initial }: { initial: Book }) {
               ))}
               <button
                 className="primary"
-                onClick={() => task('Criando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', a))}
+                onClick={() => task('Criando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', { ...a, visual: visual(s) }))}
               >
                 {shots[actorKey(a)] ? 'Refazer personagem' : 'Criar personagem'}
               </button>
@@ -331,14 +380,12 @@ function Editor({ initial }: { initial: Book }) {
                   <figcaption>Entendi: {shots[actorKey(a)].lido}</figcaption>
                 </figure>
               )}
-              {i >= 2 && (
-                <button
-                  className="secondary"
-                  onClick={() => change({ actors: s.actors.filter((_, k) => k !== i) })}
-                >
-                  Remover
-                </button>
-              )}
+              <button
+                className="secondary"
+                onClick={() => change({ actors: s.actors.filter((_, k) => k !== i) })}
+              >
+                Remover
+              </button>
             </details>
           ))}
           <div className="actions">
@@ -374,14 +421,14 @@ function Editor({ initial }: { initial: Book }) {
               {method === 'ai'
                 ? 'Descreva o conflito. A IA sugere título, personagens, lugares e cenas para você revisar.'
                 : method === 'manual'
-                  ? 'Escreva como um roteiro. O Studio separa as cenas, os lugares e as falas.'
+                  ? 'Escreva do seu jeito. O Studio tira do texto o visual, o elenco, as cenas, os lugares e as falas.'
                   : 'Cole um roteiro em JSON ou copie um pedido para usar em outra IA.'}
             </p>
           </div>
           <div className="pathChoice" role="group" aria-label="Como criar o roteiro">
             {[
-              ['ai', 'Com IA'],
               ['manual', 'Escrever'],
+              ['ai', 'Com IA'],
               ['import', 'Importar'],
             ].map(([id, title]) => (
               <button key={id} aria-pressed={method === id} onClick={() => setMethod(id)}>
@@ -398,11 +445,7 @@ function Editor({ initial }: { initial: Book }) {
               <textarea
                 rows={6}
                 value={e.idea}
-                placeholder={
-                  s.kind === 'novelas'
-                    ? 'Amora encontra uma fotografia escondida na casa de Bento…'
-                    : 'Uma ponte vira um quebra-cabeça…'
-                }
+                placeholder="Desenho 2D infantil sobre uma coelha detetive que procura a lua perdida…"
                 maxLength={2000}
                 onChange={(ev) => update({ idea: ev.target.value })}
               />
@@ -447,22 +490,8 @@ function Editor({ initial }: { initial: Book }) {
           {method === 'ai' && (
             <>
               {!models.length && (
-                <p>OpenCode indisponível. Use o exemplo local ou importe um roteiro.</p>
+                <p>OpenCode indisponível. Escreva ou importe um roteiro.</p>
               )}
-              <button
-                className="secondary"
-                onClick={() => {
-                  const demo = outline(s, num)
-                  replace({
-                    ...demo,
-                    title:
-                      demo.title || (s.kind === 'novelas' ? 'A foto escondida' : 'A ponte misteriosa'),
-                  })
-                }}
-              >
-                Experimentar com 4 cenas de exemplo
-              </button>
-              <small>O exemplo usa uma história fixa e funciona sem internet.</small>
               {initial.gemini && (
                 <details>
                   <summary>Usar Gemini</summary>
@@ -523,32 +552,69 @@ function Editor({ initial }: { initial: Book }) {
                   maxLength={40000}
                   value={e.script ?? ''}
                   placeholder={
-                    '[Cozinha azul à noite, chuva] ' + s.actors[0].name + ' entra correndo. Câmera aproxima.\n' +
-                    s.actors[0].name + ' (com medo): Tem alguém lá fora!\n[Floresta escura com vagalumes]\nN: Ninguém dormiu naquela noite.'
+                    'Título: A lua sumiu\nEstilo: 2D infantil\nPersonagens:\nLia: coelha branca de vestido amarelo\nNico: robô azul de capa vermelha, voz grave\n\n' +
+                    '[Cozinha azul à noite, chuva] Lia entra correndo. Câmera aproxima.\nLia (com medo): Tem alguém lá fora!\n[Floresta escura com vagalumes]\nN: Ninguém dormiu naquela noite.'
                   }
                   onChange={(ev) => update({ script: ev.target.value })}
                 />
               </label>
               <small>
-                [lugar] muda o cenário. Nome: é fala. N: é narração. O resto é ação e câmera. Nomes novos entram no
-                elenco.
+                [lugar] muda o cenário. Nome: é fala. N: é narração. O resto é ação e câmera. Escreva 2D ou 3D para
+                escolher o visual, e Personagens: para descrever o elenco, um por linha.
               </small>
               <button
                 className="primary"
                 disabled={!e.script?.trim()}
                 onClick={() => {
-                  const { scenes, added } = readScript(e.script ?? '', s.actors)
+                  const text = e.script ?? ''
+                  const { scenes, cast, title, name } = readScript(text, s.actors)
+                  const asked = guess(text)
                   if (scenes.length > 100) toast.error('Use até 100 cenas por episódio.')
-                  else if (s.actors.length + added.length > 20) toast.error('Use até 20 personagens por série.')
+                  else if (cast.length > 20) toast.error('Use até 20 personagens por série.')
                   else if (scenes.some((c) => c.line.length > 300 || c.action.length > 1000 || (c.place?.length ?? 0) > 500))
                     toast.error('Há uma linha longa demais. Divida falas com mais de 300 caracteres.')
-                  else void replace({ scenes, actors: added })
+                  else void replace(
+                      { scenes, title: title ?? e.title },
+                      {
+                        name: name ?? (s.name || (title ?? e.title).slice(0, 60)),
+                        kind: asked.kind ?? s.kind,
+                        style: asked.visual ? restyle(s.style, asked.visual) : s.style,
+                        actors: cast,
+                      },
+                    )
                 }}
               >
                 Transformar em cenas
               </button>
             </>
           )}
+          <div className="pair">
+            <label>
+              Visual da série
+              <Choice
+                label="Visual da série"
+                value={visual(s)}
+                options={[
+                  { value: '3d', label: '3D' },
+                  { value: '2d', label: 'Desenho 2D' },
+                ]}
+                onValueChange={(v) => change({ style: restyle(s.style, v) })}
+              />
+            </label>
+            <label>
+              Público
+              <Choice
+                label="Público"
+                value={s.kind}
+                options={[
+                  { value: 'animacoes', label: 'Infantil' },
+                  { value: 'novelas', label: 'Novela' },
+                ]}
+                onValueChange={(v) => change({ kind: v as Series['kind'] })}
+              />
+            </label>
+          </div>
+          <small>O roteiro muda os dois quando diz, por exemplo, “2D infantil” ou “novela em 3D”.</small>
           {(method === 'manual' || scenes.length > 0 || e.title) && (
             <>
               <label>
@@ -653,7 +719,7 @@ function Editor({ initial }: { initial: Book }) {
                   rows={5}
                   maxLength={1000}
                   value={c.action}
-                  placeholder={s.actors[0].name + ' entra correndo, assustada. Câmera aproxima.'}
+                  placeholder={(s.actors[0]?.name ?? 'Lia') + ' entra correndo, assustada. Câmera aproxima.'}
                   onChange={(ev) => scene(at, { action: ev.target.value })}
                 />
               </label>
@@ -714,11 +780,13 @@ function Editor({ initial }: { initial: Book }) {
                   )
                 })}
               </fieldset>
+              {!s.actors.length && <small>Adicione um personagem ao elenco para ver a cena.</small>}
               <button
                 className="primary"
+                disabled={!s.actors.length}
                 onClick={() =>
                   task('Montando o quadro…', () =>
-                    shoot(sceneKey, '/previa', { actors: s.actors, scenes: scenes.slice(0, at + 1), index: at }),
+                    shoot(sceneKey, '/previa', { visual: visual(s), actors: s.actors, scenes: scenes.slice(0, at + 1), index: at }),
                   )
                 }
               >
@@ -743,6 +811,7 @@ function Editor({ initial }: { initial: Book }) {
               [
                 ['Título', !!e.title.trim(), 'roteiro'],
                 ['Cenas no roteiro', scenes.length > 0, 'roteiro'],
+                ['Personagem no elenco', s.actors.length > 0, 'elenco'],
               ] as const
             ).map(([label, ok, target]) => (
               <li key={target + label} data-ok={ok}>
@@ -773,7 +842,7 @@ function Editor({ initial }: { initial: Book }) {
             onClick={() =>
               task('Enfileirando…', async () => {
                 await save()
-                await api(root + '/gerar', { titulo: e.title, nicho: s.kind, actors: s.actors, scenes, subs })
+                await api(root + '/gerar', { titulo: e.title, nicho: s.kind, visual: visual(s), actors: s.actors, scenes, subs })
                 await client.invalidateQueries({ queryKey: ['projetos'] })
                 toast.success('Episódio na fila. Acompanhe na biblioteca.')
               })

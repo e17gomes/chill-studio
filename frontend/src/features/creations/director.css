@@ -71,6 +71,9 @@
   font-size: 13px;
   color: #c5f18c;
 }
+.director .new .danger {
+  color: #ff9a9f;
+}
 .director .steps[data-slot='tabs-list'] {
   height: 44px;
   padding: 0;

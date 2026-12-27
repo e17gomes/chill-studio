@@ -16,9 +16,23 @@ var weather: Array = []
 var mats := {}
 var unit := {}
 var active_place := -1
+var flat := false
+var veil := ColorRect.new()
+var ink := ShaderMaterial.new()
 
 func _ready():
     offset = float(data.get("quadro", 0.0))
+    flat = data.get("visual") == "2d"
+    ink.shader = Shader.new()
+    # Contorno de desenho: a casca de trás, empurrada para fora na mesma espessura em qualquer escala.
+    ink.shader.code = """shader_type spatial;
+render_mode unshaded, cull_front, shadows_disabled, skip_vertex_transform;
+void vertex() {
+    vec3 n = normalize(transpose(inverse(mat3(MODEL_MATRIX))) * NORMAL);
+    vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + n * 0.035;
+    VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+}
+void fragment() { ALBEDO = vec3(0.012, 0.008, 0.03); }"""
     var world := WorldEnvironment.new()
     world.environment = env
     add_child(world)
@@ -37,15 +51,20 @@ func _ready():
         cast.append(build_actor(person))
     add_child(cam)
     cam.fov = 38
+    if flat:
+        cam.projection = Camera3D.PROJECTION_ORTHOGONAL
     var layer := CanvasLayer.new()
     add_child(layer)
+    layer.add_child(veil)
+    veil.size = Vector2(720, 1280)
     layer.add_child(curtain)
     curtain.size = Vector2(720, 1280)
     curtain.color = Color(0, 0, 0, 0)
     pose(offset)
 
 func _process(_delta):
-    pose(offset + tick / 24.0)
+    var t := offset + tick / 24.0
+    pose(floorf(t * 12 + .001) / 12.0 if flat else t) # desenho 2D anda a 12 quadros
     tick += 1
 
 # ---------- formas ----------
@@ -55,13 +74,17 @@ func group(parent, x, y, z) -> Node3D:
     n.position = Vector3(x, y, z)
     return n
 
-func paint(c: String, glow := false) -> StandardMaterial3D:
-    var key := c + str(glow)
+func paint(c: String, glow := false, line := false) -> StandardMaterial3D:
+    var key := c + str(glow) + str(line)
     if not mats.has(key):
         var m := StandardMaterial3D.new()
         m.albedo_color = Color(c)
         m.roughness = .5
-        if glow:
+        if flat:
+            m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            if line:
+                m.next_pass = ink
+        elif glow:
             m.emission_enabled = true
             m.emission = Color(c)
             m.emission_energy_multiplier = .8
@@ -96,7 +119,8 @@ func shape(parent, kind: String, pos: Vector3, size: Vector3, c: String, glow :=
     n.mesh = mesh_for(kind)
     n.position = pos
     n.scale = size
-    n.material_override = paint(c, glow)
+    var big := maxf(absf(size.x), absf(size.y))
+    n.material_override = paint(c, glow, not glow and big > .3 and big < 20)
     return n
 
 func tone(c: String, amount: float) -> String:
@@ -486,7 +510,9 @@ func set_place(index: int):
     env.ambient_light_energy = .48 if night or dim else .52
     sun.light_energy = .42 if night or dim else .74
     sun.light_color = Color("b4c7ff") if night else Color("ffb27a") if p.luz == "tarde" else Color("ffd9a8") if dim else Color("fff4df")
-    shape(place, "box", Vector3(0, -.15, 0), Vector3(44, .3, 34), floor_color.to_html(false))
+    # Sem luz no 2D, a hora do dia vem de um véu de cor sobre o desenho.
+    veil.color = Color(0, 0, 0, 0) if not flat else Color(.05, .08, .32, .3) if night or dim else Color(1, .45, .2, .12) if p.luz == "tarde" else Color(0, 0, 0, 0)
+    shape(place, "box", Vector3(0, -.15, 19 if flat else 0), Vector3(44, .3, 62 if flat else 34), floor_color.to_html(false))
     if p.interior:
         shape(place, "box", Vector3(0, 6, -3.9), Vector3(44, 14, .3), sky.to_html(false))
         if p.nome != "caverna":
@@ -967,5 +993,9 @@ func shoot(kind: String, count: int, focus: Vector3, single_focus: bool, e: floa
         "orbita": swing = lerpf(-.62, .62, s)
         "treme":
             target += Vector3(sin(e * 47), sin(e * 39), 0) * .05
-    cam.position = target + Vector3(sin(swing) * dist, .45, cos(swing) * dist)
+    if flat:
+        cam.size = dist * .69
+        cam.position = target + Vector3(0, 10, 60)
+    else:
+        cam.position = target + Vector3(sin(swing) * dist, .45, cos(swing) * dist)
     cam.look_at(target)
