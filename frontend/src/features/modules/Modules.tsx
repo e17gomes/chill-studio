@@ -23,18 +23,19 @@ export default function Modules(){
   }catch(e){error(e)}finally{setBusy('')}
  }
  return <div style={{maxWidth:820,margin:'0 auto'}}>
-  <h1>Módulos</h1>
-  <p className="mb-6">Biblioteca, agenda e contas já estão incluídas. Instale só os recursos que você usa.</p>
+  <h1>Ajustes</h1>
+  <h2>Recursos</h2>
+  <p className="mb-3">Instale só o que você usa.</p>
   {isError&&<p role="alert">Não foi possível verificar os módulos.</p>}
-  {data?.map(m=><article key={m.id} className="panel line mb-3 flex-wrap" style={{gap:16,padding:22}}>
+  {!!data?.length&&<div className="panel rows">{data.map(m=><article key={m.id} className="line flex-wrap">
    <div style={{flex:'1 1 260px'}}><h3>{m.name}</h3><p>{m.detail}</p><small>{m.source}</small></div>
-   {m.ready?<span style={{display:'flex',gap:8,color:'#b4e982'}}><Check size={18}/>Disponível</span>:
+   {m.ready?<span style={{display:'flex',gap:8,color:'#b4e982'}}><Check size={18}/>Instalado</span>:
     <Button variant="secondary" disabled={!!busy} onClick={()=>void install(m)}>{busy===m.id?<LoaderCircle className="animate-spin"/>:<Download/>}{busy===m.id?'Instalando…':'Instalar · '+m.size+' MB'}</Button>}
-  </article>)}
-  {data?.some(m=>!m.ready)&&<label className="panel block mt-6">Origem dos módulos
+  </article>)}</div>}
+  {data?.some(m=>!m.ready)&&<details className="mt-3"><summary>Instalar de outra pasta ou endereço</summary><label>Origem dos recursos
    <Input className="w-full mt-2" placeholder="Pasta dos pacotes ou endereço HTTPS" value={source} onChange={e=>setSource(e.target.value)}/>
    <small>Em branco, usa a pasta Modulos ao lado do instalador original. Use pacotes da mesma versão.</small>
-  </label>}
+  </label></details>}
   <Storage/>
  </div>
 }
@@ -62,9 +63,9 @@ function Storage(){
    await refetch()
   }catch(e){error(e)}finally{setBusy(false)}
  }
- return <section className="mt-6" aria-busy={busy||isFetching}>
-  <h2>Armazenamento</h2>
-  <p className="mb-6">A limpeza é sempre manual. Só caches e sobras que o app recria podem ser apagados; fontes, transcrições, capas, clipes, fila e lixeira ficam.</p>
+ return <section className="mt-10" aria-busy={busy||isFetching}>
+  <h2>Espaço em disco</h2>
+  <p className="mb-3">Apague só arquivos temporários, que o app refaz se precisar. Seus vídeos, capas e legendas ficam.</p>
   {isError&&<p role="alert">Não foi possível calcular o armazenamento.</p>}
   {!data&&!isError&&<p role="status">Calculando…</p>}
   {data&&<>
@@ -72,10 +73,10 @@ function Storage(){
     <h3>{size(data.total)} em uso · cerca de {size(data.recuperavel)} recuperáveis</h3>
     {data.categorias.map(c=><div key={c.nome} className="line"><span>{c.nome}</span><small>{size(c.bytes)}</small></div>)}
    </div>
-   {!!data.projetos.length&&<div className="panel mb-3" style={{padding:22}}>
-    <h3>Por projeto</h3>
+   {!!data.projetos.length&&<details className="panel mb-3">
+    <summary>Ver por projeto</summary>
     {data.projetos.map(p=><div key={p.id} className="line flex-wrap"><span style={{overflowWrap:'anywhere'}}>{p.nome}</span><small>{size(p.bytes)} · {p.emUso?'em uso':size(p.recuperavel)+' recuperáveis'}</small></div>)}
-   </div>}
+   </details>}
    <fieldset className="panel mb-3" style={{padding:22}} disabled={busy||data.ocupado}>
     <legend>O que limpar</legend>
     {!data.itens.length&&<p>Nada para limpar.</p>}

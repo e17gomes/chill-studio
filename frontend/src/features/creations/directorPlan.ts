@@ -177,7 +177,7 @@ export function brief(s: Series, index: number) {
       s.episodes
         .slice(0, index)
         .slice(-4)
-        .map((p) => p.title + ' ' + (p.memory || p.idea))
+        .map((p) => p.title + ' ' + (p.memory || p.idea.slice(0, 600)))
         .join(' / '),
     'Episódio ' + (index + 1) + ': ' + e.idea,
   ].join('\n')
@@ -211,6 +211,10 @@ export function instruction(s: Series, i: number) {
     })
   )
 }
+/** O campo do roteiro aceita os dois: texto da pessoa ou a resposta em JSON de uma IA. */
+export const looksJson = (text: string) => /^\s*(?:```\w*\s*)?\{/.test(text) || /"(?:episodes|scenes)"\s*:/.test(text)
+/** Só a ideia, sem [lugar] nem "Nome:": quem escreve as cenas é a IA. */
+export const onlyIdea = (text: string) => !!text.trim() && !/^\s*(?:\[[^\]]+\]|[^:\n]{1,40}:)/m.test(text)
 const HEADER = /^(t[íi]tulo|s[ée]rie|estilo|visual|g[êe]nero|p[úu]blico)\s*:\s*(.+)$/i
 const CAST = /^(?:elenco|personagens)\s*(?::\s*(.*))?$/i
 const ENTRY = /^[-•*\s]*([^:(]{1,40}?)\s*(?:(?::|\(|\s[—–-]\s)\s*(.+?)\)?)?$/
@@ -287,4 +291,34 @@ export function readScript(text: string, actors: Actor[]) {
   }
   if (place || action) push('', '')
   return { ...head, scenes, cast }
+}
+
+/** Texto equivalente às cenas, para quem importou ou montou à mão. Vazio se o texto não levar de volta às mesmas cenas. */
+export function writeScript(s: Series, e: Episode) {
+  const flat = (v = '') => v.replace(/\s+/g, ' ').trim()
+  const label = (list: typeof cameras, v?: string) => (v ? (list.find((o) => o.value === v)?.label.toLowerCase() ?? '') : '')
+  const rows = [
+    e.title && 'Título: ' + flat(e.title),
+    s.name && 'Série: ' + flat(s.name),
+    'Estilo: ' + visual(s).toUpperCase() + (s.kind === 'novelas' ? ' novela' : ' infantil'),
+    s.actors.length > 0 && 'Personagens:',
+    ...s.actors.map((a) => a.name + (a.look ? ': ' + flat(a.look) : '')),
+  ].filter(Boolean)
+  let place = ''
+  let open = false
+  for (const c of e.scenes) {
+    const camera = label(cameras, c.camera)
+    const action = [flat(c.action), camera && 'Câmera: ' + camera + '.'].filter(Boolean).join(' ')
+    const here = flat(c.place).replace(/[[\]]/g, '') || (open ? place : '')
+    rows.push('')
+    if (here || action) rows.push([here && `[${here}]`, action].filter(Boolean).join(' '))
+    const mood = label(moods, c.mood)
+    if (c.line.trim()) rows.push((c.who ?? '') + (mood && c.who !== 'N' ? ` (${mood})` : '') + ': ' + flat(c.line))
+    place = here || place
+    open = !c.line.trim()
+  }
+  const text = rows.join('\n')
+  const back = readScript(text, s.actors)
+  const key = (list: Scene[]) => JSON.stringify(list.map((c) => [c.line.trim() ? c.who : '', flat(c.line)]))
+  return e.scenes.length && back.cast.length === s.actors.length && key(back.scenes) === key(e.scenes) ? text : ''
 }

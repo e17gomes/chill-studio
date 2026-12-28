@@ -8,7 +8,7 @@ from waitress import create_server
 from playwright.sync_api import sync_playwright
 from backend import studio
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import diretor, gabarito
+from backend.criacoes import diretor, gabarito, ia
 
 SCRIPT='''Título: Demo
 Série: Noites da Lia
@@ -58,7 +58,7 @@ def test():
         studio.jobs.mkdir()
         app=Flask('test')
         diretor.install(app,base,pool)
-        for route,func in [('/criacoes',studio.home),('/assets/<path:name>',studio.asset),('/lista',studio.listing),('/video/<i>/<name>',studio.video)]:
+        for route,func in [('/',studio.home),('/criacoes',studio.home),('/assets/<path:name>',studio.asset),('/lista',studio.listing),('/video/<i>/<name>',studio.video)]:
             app.add_url_rule(route,view_func=func)
         client=app.test_client()
         actor=dict(name='Mia',look='gata')
@@ -82,22 +82,26 @@ def test():
                 def click(t):p.get_by_role('button',name=t,exact=True).first.click()
                 def shot(n):
                     if shots:p.locator('.director').screenshot(path=f'{shots}/{n}.png')
-                p.locator('.seriesPicker summary').click()
                 click('Nova série')
                 assert not p.get_by_text('Amora').count() and not p.get_by_text('Bento').count(),'série nova não traz elenco pronto'
                 # Roteiro em texto vira série, elenco, visual e cenas
                 p.get_by_label('Roteiro',exact=True).last.fill(SCRIPT)
                 shot('roteiro')
                 click('Transformar em cenas')
-                p.get_by_text('Entendi: 2D · infantil · novos no elenco: Lia, Nico, Zuri').wait_for()
+                p.get_by_text('Entendi: 2D · infantil · personagens novos: Lia, Nico, Zuri').wait_for()
+                p.get_by_text('Quem está na história').wait_for()
+                p.locator('[data-step=cenas]').click()
                 p.locator('.director .scenes button').filter(has_text='Cena 4').wait_for()
                 assert p.locator('.director .scenes button').count()==5
+                # O roteiro volta como foi escrito
+                p.locator('[data-step=roteiro]').click();assert p.locator('.director .split textarea').first.input_value()==SCRIPT
                 # Personagem descrito e criado dentro do app
-                p.locator('[data-step=elenco]').click()
+                p.locator('[data-step=roteiro]').click()
                 assert p.get_by_label('Nome da série').input_value()=='Noites da Lia'
-                p.locator('.director details:not(.seriesPicker) summary').filter(has_text='Lia').click()
+                p.locator('[data-step=elenco]').click()
+                p.locator('.director .scenes button').filter(has_text='Lia').click()
                 p.get_by_label('Como é este personagem?').first.fill('Coelha branca de vestido amarelo')
-                click('Criar personagem')
+                click('Ver como fica')
                 p.get_by_text('Entendi: coelho').wait_for()
                 assert frame.call_args.args[0]['elenco'][0]['roupa_cor']=='ffd034' and frame.call_args.args[0]['visual']=='2d'
                 shot('elenco')
@@ -105,17 +109,54 @@ def test():
                 click('Ver esta cena')
                 p.get_by_text('fala: Lia').wait_for()
                 shot('cenas')
+                p.get_by_text('Câmera, emoção e quem aparece').click()
                 p.get_by_role('combobox',name='Movimento').click()
                 p.get_by_role('option',name='Pula').click()
                 assert p.locator('.shot').count()==0,'prévia antiga deveria sumir'
                 assert p.evaluate('document.documentElement.scrollWidth')<=390
                 # Renomear leva junto as cenas
                 p.locator('[data-step=elenco]').click()
-                p.locator('.director details:not(.seriesPicker) summary').filter(has_text='Lia').click()
-                name=p.get_by_label('Personagem',exact=True).first
+                p.locator('.director .scenes button').filter(has_text='Lia').click()
+                name=p.get_by_label('Nome',exact=True).first
                 name.fill('Luna');name.blur()
+                # Trocar de tela logo depois de escrever não perde nada, e ninguém clicou em salvar
+                p.get_by_role('link',name='Meus vídeos').click()
+                p.get_by_role('heading',name='Meus vídeos').wait_for()
+                p.get_by_role('navigation').get_by_role('link',name='Criar episódio').click()
+                p.get_by_role('combobox',name='Série',exact=True).filter(has_text='2 · Noites da Lia').wait_for()
+                p.locator('.scenes button').filter(has_text='Cena 4').wait_for()
+                p.get_by_text('Salvo neste PC').wait_for()
+                assert json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series'][1]['actors'][0]['name']=='Luna'
                 p.locator('[data-step=montar]').click()
                 shot('gerar')
+                # Com IA: pede a chave, mostra o gasto máximo e só gera depois do sim
+                p.get_by_role('combobox',name='Imagem do vídeo').click()
+                p.get_by_role('option',name='Todas as cenas com IA').click()
+                assert p.get_by_role('button',name='Gerar episódio').is_disabled()
+                with patch.object(ia,'chamar',return_value={}):
+                    p.get_by_label('Chave de API da fal.ai').fill('chave-teste')
+                    shot('ia-chave')
+                    click('Salvar chave')
+                    p.get_by_text('Chave da fal salva',exact=True).wait_for()
+                p.get_by_text('Gasto máximo neste episódio').wait_for()
+                assert p.evaluate('document.documentElement.scrollWidth')<=390
+                shot('ia')
+                sent=[]
+                p.route('**/api/diretor/gerar',lambda r:(sent.append(r.request.post_data_json),r.fulfill(json=dict(id='x'))))
+                click('Gerar episódio')
+                p.get_by_role('alertdialog').get_by_role('button',name='Cancelar',exact=True).click()
+                p.get_by_role('alertdialog').wait_for(state='hidden');assert not sent
+                click('Gerar episódio')
+                p.get_by_role('alertdialog').get_by_role('button',name='Gerar com IA',exact=True).click()
+                p.get_by_text('Começou! Acompanhe em Meus vídeos.').wait_for()
+                assert sent[0]['ia']['cenas']=='todas' and 0<sent[0]['ia']['limite']<3,sent[0]['ia']
+                p.unroute('**/api/diretor/gerar')
+                # Gerar leva para Meus vídeos; ao voltar, a escolha paga não fica ligada
+                p.get_by_role('heading',name='Meus vídeos').wait_for()
+                p.get_by_role('navigation').get_by_role('link',name='Criar episódio').click()
+                p.get_by_role('combobox',name='Série',exact=True).filter(has_text='2 · Noites da Lia').wait_for()
+                p.locator('[data-step=montar]').click()
+                p.get_by_role('combobox',name='Imagem do vídeo').filter(has_text='Animação do Studio').wait_for()
                 # Gerar avisa no clique; se falhar, o aviso sai e o erro aparece
                 p.route('**/api/diretor/gerar',lambda r:(p.wait_for_timeout(500),r.fulfill(status=500,json=dict(error='Fila cheia.'))))
                 click('Gerar episódio')
@@ -124,7 +165,7 @@ def test():
                 p.get_by_text('Enviando para a fila…').wait_for(state='detached')
                 p.unroute('**/api/diretor/gerar')
                 click('Gerar episódio')
-                p.get_by_text('Começou! Acompanhe o progresso na biblioteca.').wait_for()
+                p.get_by_text('Começou! Acompanhe em Meus vídeos.').last.wait_for()
                 if shots:p.screenshot(path=f'{shots}/aviso.png')
                 p.get_by_role('button',name='Abrir projeto Demo').click(timeout=75000)
                 p.locator('.clip video').wait_for(timeout=75000)
@@ -135,43 +176,63 @@ def test():
                 c=job['cenas']
                 assert [x['who'] for x in c]==[0,1,-1,2] and [x['lugar'] for x in c]==[0,0,1,1]
                 assert c[0]['moves']['0']=='pula' and c[0]['moods']['0']=='medo' and c[0]['camera']=='aproxima'
-                p.reload()
+                p.goto(f'http://127.0.0.1:{server.effective_port}/criacoes')
                 p.locator('.director').wait_for()
                 saved=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
                 assert len(saved)==2 and saved[1]['actors'][0]['name']=='Luna'
                 # JSON com a série inteira entra colado: ocupa a série em branco ou vira outra; JSON ruim explica e não muda nada
-                p.locator('.seriesPicker summary').click()
                 click('Importar JSON')
                 p.context.grant_permissions(['clipboard-read','clipboard-write'])
+                p.get_by_text('ou usar o ChatGPT').or_(p.get_by_text('Usar o ChatGPT')).click()
                 click('Copiar gabarito para IA')
                 p.get_by_text('Copiado.').wait_for()
                 assert p.evaluate('navigator.clipboard.readText()').replace('\r','')==gabarito.texto()
                 shot('importar')
                 whole=dict(gabarito.EXEMPLO,episodes=[dict(gabarito.EXEMPLO['episodes'][0],title=t) for t in ('Um','Dois')])
                 def send(j):
-                    p.get_by_label('Resposta JSON').fill(json.dumps(j))
-                    p.locator('.director .step').get_by_role('button',name='Importar JSON',exact=True).click()
+                    p.locator('.director .split textarea').first.fill(json.dumps(j))
+                    p.locator('.director .split').get_by_role('button',name='Importar JSON',exact=True).click()
+                # JSON colado não apaga o texto que estava no campo
+                field=p.locator('.director .split textarea').first;before=field.input_value()
+                field.fill('{"episodes":[');click('Descartar');assert field.input_value()==before
                 send(dict(whole,episodes=[dict(title='x',scenes=[])]))
                 p.get_by_text('Confira o JSON: episódio 1, campo "scenes" está vazio.').wait_for()
                 send(whole)
-                p.get_by_text('Série importada: 2 episódios e 2 no elenco').wait_for()
+                p.get_by_text('Série importada: 2 episódios e 2 personagens').wait_for()
+                p.locator('[data-step=cenas]').click()
                 assert p.locator('.director .scenes button').count()==4
-                click('Salvar série')
                 p.get_by_text('Salvo neste PC').wait_for()
                 saved=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
                 assert [x['name'] for x in saved]==['A Lua de Lia','Noites da Lia'] and saved[0]['style']=='2D'
                 assert [x['title'] for x in saved[0]['episodes']]==['Um','Dois']
                 p.locator('[data-step=roteiro]').click()
                 send(whole)
-                p.locator('.seriesPicker').get_by_role('combobox',name='Série').filter(has_text='3 · A Lua de Lia').wait_for()
+                p.locator('.seriesPicker').get_by_role('combobox',name='Série',exact=True).filter(has_text='3 · A Lua de Lia').wait_for()
                 p.locator('.seriesPicker').get_by_role('button',name='Excluir série',exact=True).click()
                 p.get_by_role('alertdialog').get_by_role('button',name='Excluir série',exact=True).click()
-                p.get_by_text('Noites da Lia / Demo').wait_for()
+                p.locator('.seriesPicker').get_by_role('combobox',name='Série',exact=True).filter(has_text='2 · Noites da Lia').wait_for()
                 p.reload()
+                # Só a ideia: a IA escreve, e o campo passa a mostrar o que ela criou
+                asked=[]
+                p.route('**/api/diretor',lambda r:r.fulfill(json=dict(client.get('/api/diretor').get_json(),opencode={'m':'Modelo'})) if r.request.method=='GET' else r.continue_())
+                p.route('**/api/diretor/ia',lambda r:(asked.append(r.request.post_data_json),r.fulfill(json=dict(result=json.dumps(dict(gabarito.EXEMPLO['episodes'][0],title='Da IA'))))))
+                p.reload();click('Novo episódio')
+                field=p.locator('.director .split textarea').first;field.fill('A lua sumiu e ninguém viu.')
+                shot('ideia')
+                field.fill('{"episodes":[');click('Descartar');assert field.input_value()=='A lua sumiu e ninguém viu.'
+                click('Escrever com IA');p.get_by_text('Quem está na história').wait_for()
+                assert 'A lua sumiu e ninguém viu.' in asked[0]['prompt'] and asked[0]['model']=='m'
+                p.locator('[data-step=roteiro]').click();assert field.input_value().startswith('Título: Da IA')
+                p.get_by_text('Salvo neste PC').wait_for()
+                got=json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series'][0]['episodes']
+                assert got[-1]['idea']=='A lua sumiu e ninguém viu.' and 'script' not in got[-1]
+                p.locator('.seriesPicker').get_by_role('button',name='Excluir episódio',exact=True).click()
+                p.get_by_role('alertdialog').get_by_role('button',name='Excluir episódio',exact=True).click()
+                p.get_by_role('alertdialog').wait_for(state='hidden');p.locator('.director:not([disabled])').wait_for()
+                p.unroute('**/api/diretor');p.unroute('**/api/diretor/ia');p.reload()
                 # Excluir: cancelar mantém; confirmar grava na hora; sem séries, volta a em branco
                 read=lambda:json.loads((base/'direcao/series.json').read_text(encoding='utf8'))['series']
                 def drop(what,ok=True):
-                    if not p.locator('.seriesPicker[open]').count():p.locator('.seriesPicker summary').click()
                     p.locator('.seriesPicker').get_by_role('button',name=what,exact=True).click()
                     d=p.get_by_role('alertdialog');d.get_by_role('button',name=what if ok else 'Cancelar',exact=True).click();d.wait_for(state='hidden')
                     p.locator('.director:not([disabled])').wait_for()

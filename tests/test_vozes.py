@@ -24,7 +24,7 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as d:
         p=Path(d)
         def cena(line,seconds=0,voz='F1',tom=1):return dict(who=0,line=line,seconds=seconds,voz=voz,tom=tom)
-        base=dict(nicho='animacoes',elenco=[],lugares=[],subs=True)
+        base=dict(elenco=[],lugares=[],subs=True)
         s=gerar(p,dict(base,cenas=[cena('Nico, a lua sumiu!',8),cena('Então alguém roubou a noite.',8,'pm_santa'),cena('Quem é você?',6,'F2',1.1)]))
         gap,total=silencios(p/'vozes.wav')
         assert gap<.7 and total<9,(gap,total)
@@ -33,8 +33,4 @@ if __name__=='__main__':
         # Cena muda continua com a duração escolhida
         s=gerar(p,dict(base,cenas=[cena('Olha!'),cena('',6)]))
         assert abs(s['lines'][1]['fim']-s['lines'][1]['inicio']-6)<.1
-        # Animação local, com o job de antes da troca de vozes
-        gerar(p,dict(nicho='novelas',script='A: O dinheiro sumiu!\nB: Olha o recibo.',voiceA='pf_dora',voiceB='pm_alex',speed='1.1'))
-        gap,total=silencios(p/'vozes.wav')
-        assert gap<.7 and total<6,(gap,total)
     print('OK')

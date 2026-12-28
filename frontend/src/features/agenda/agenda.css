@@ -88,11 +88,15 @@
   gap: 14px;
   width: 100%;
   max-width: none;
-  margin: 0;
   padding: 20px 22px;
-  border: 1px solid #353b33;
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  margin-bottom: 20px;
+  border: 1px solid #617550;
   border-radius: 20px;
-  background: linear-gradient(110deg, #20241f, #1b1d21 62%);
+  background: var(--painel);
+  box-shadow: 0 12px 28px #0008;
 }
 .agenda .lote > :is(.linha, footer) {
   grid-column: 1 / -1;
@@ -136,6 +140,30 @@
 }
 .agenda .copiar {
   grid-column: 2 / -1;
+  font-size: 13px;
+}
+.agenda details[open]::details-content {
+  gap: 12px;
+}
+.agenda summary {
+  font-size: 13px;
+  font-weight: 600;
+}
+.agenda .aviso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  background: var(--painel);
+}
+.agenda .aviso p {
+  color: var(--color-warning);
+}
+.agenda .copiar > div {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

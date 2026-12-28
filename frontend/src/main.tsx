@@ -1,6 +1,5 @@
 import { Button } from './components/ui/button'
 import Modules from './features/modules/Modules'
-import {Boxes} from 'lucide-react'
 import {Confirmation} from './components/Confirmation'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
@@ -12,40 +11,43 @@ import {
   Link,
   Outlet,
   RouterProvider,
-  useRouterState,
 } from '@tanstack/react-router'
 import { Toaster } from 'sonner'
 import {
   CalendarDays,
   Clapperboard,
+  Film,
   Scissors,
+  Settings,
   Trash2,
   Users,
   PanelLeftClose,
   PanelLeftOpen,
-  Monitor,
 } from 'lucide-react'
 import './app/style.css'
 import Studio from './features/studio/Studio'
+import Cuts from './features/cuts/Cuts'
 import Agenda from './features/agenda/Agenda'
 import Accounts from './features/accounts/Accounts'
-import { Trash } from './features/library/Library'
+import { Library, Trash } from './features/library/Library'
+import { finished, useProjects } from './features/library/useProjects'
 import { client } from './lib/api'
 import { WindowControls, dragHeader } from './app/WindowControls'
 import { ScrollArea } from './components/ui/scroll-area'
 import './app/shell.css'
 
 const pages = [
-  ['/', 'Cortes', Scissors, () => <Studio />],
-  ['/criacoes', 'Criações', Clapperboard, () => <Studio stories />],
-  ['/agenda', 'Agenda', CalendarDays, Agenda],
+  ['/', 'Meus vídeos', Film, Library],
+  ['/cortes', 'Cortar vídeo', Scissors, Cuts],
+  ['/criacoes', 'Criar episódio', Clapperboard, Studio],
+  ['/agenda', 'Publicar', CalendarDays, Agenda],
   ['/contas', 'Contas', Users, Accounts],
   ['/lixeira', 'Lixeira', Trash2, Trash],
-  ['/modulos', 'Módulos', Boxes, Modules],
+  ['/modulos', 'Ajustes', Settings, Modules],
 ] as const
 function Shell() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const page = pages.find(([path]) => path === pathname)
+  // Aqui o progresso chega em qualquer tela, com um ouvinte só.
+  const working = useProjects().data?.filter((p) => !finished.includes(p.estado)).length ?? 0
   const [compact, setCompact] = useState(() => localStorage.getItem('chill.nav') === 'compact')
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 1119px)').matches)
   useEffect(() => {
@@ -66,7 +68,7 @@ function Shell() {
         e.preventDefault()
         setCompact((v) => !v)
       }
-      if (e.altKey && !e.ctrlKey && /^[1-6]$/.test(e.key)) {
+      if (e.altKey && !e.ctrlKey && /^[1-7]$/.test(e.key)) {
         e.preventDefault()
         void router.navigate({ to: pages[Number(e.key) - 1][0] })
       }
@@ -106,16 +108,14 @@ function Shell() {
         >
           {compact ? <PanelLeftOpen /> : <PanelLeftClose />}
         </Button>
-        <span className="sectionTitle">{page?.[1]}</span>
         <WindowControls />
       </header>
       <nav id="navigation" className="studioRail" aria-label="Principal">
-        <div className="railHeading">Produção</div>
         {pages.map(([path, label, Icon], i) => (
           <Link
             key={path}
             to={path}
-            aria-label={label}
+            aria-label={path === '/' && working ? `${label}, ${working} em andamento` : label}
             title={label + ' (Alt+' + (i + 1) + ')'}
             aria-keyshortcuts={'Alt+' + (i + 1)}
             activeOptions={{ exact: true }}
@@ -123,14 +123,9 @@ function Shell() {
           >
             <Icon aria-hidden="true" />
             <span>{label}</span>
-              <kbd aria-hidden="true">Alt {i + 1}</kbd>
+            {path === '/' && working > 0 && <b aria-hidden="true">{working}</b>}
           </Link>
         ))}
-        <div className="railStatus" title="Processamento local · CPU">
-          <Monitor aria-hidden="true" />
-          <span>Local · CPU</span>
-          <i />
-        </div>
       </nav>
       <ScrollArea className="appScroll" type="auto">
         <main id="conteudo" tabIndex={-1}>

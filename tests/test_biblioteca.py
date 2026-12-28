@@ -91,7 +91,7 @@ with sync_playwright() as pw:
     expect(modal).to_have_count(0)
 
     # Issues 2 e 4: enquadramento por intervalo e só os aprovados.
-    page.get_by_role('button', name='Voltar aos projetos').click()
+    page.get_by_role('link', name='Meus vídeos').first.click()
     page.get_by_role('button', name='Abrir projeto Corte B').click()
     item = page.locator('.reviewItem').first
     item.get_by_role('combobox', name='Enquadramento do trecho').click()
@@ -101,19 +101,20 @@ with sync_playwright() as pw:
     page.get_by_role('switch', name='Renderizar trecho 2').click()
     page.get_by_role('button', name='Renderizar 1 corte').click()
     modal.get_by_role('button', name='Renderizar').click()
-    page.get_by_text('Começou! Acompanhe o progresso na biblioteca.').wait_for()
+    page.get_by_text('Começou! Acompanhe em Meus vídeos.').wait_for()
     sent = last(page, '/api/revisao/b/aprovar')['itens']
     assert [x['id'] for x in sent if x['selected']] == [1] and sent[0]['framing'][0]['mode'] == 'dupla'
 
-    # O ouvinte sai junto com a tela.
+    # Um ouvinte só para o app inteiro, em qualquer tela.
     assert page.evaluate('Object.keys(listeners).length') == 1
-    page.get_by_role('link', name='Agenda').click()
+    page.get_by_role('link', name='Publicar').click()
     page.locator('.agenda .grupo').wait_for()
-    assert page.evaluate('Object.keys(listeners).length') == 0
+    assert page.evaluate('Object.keys(listeners).length') == 1
 
     # Issue 6: copiar só o escolhido e conferir antes do envio.
     tik, you = page.locator('article.tiktok'), page.locator('article.youtube')
     before = you.locator('.scheduleTrigger').get_attribute('data-when')
+    page.get_by_text('Copiar textos entre as redes').click()
     page.get_by_role('group', name='Copiar campos').get_by_label('Descrição').check()
     page.get_by_role('button', name='TikTok → YouTube').click()
     expect(you.locator('textarea')).to_have_value('Texto tiktok\n\n#youtube')

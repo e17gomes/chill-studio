@@ -10,7 +10,7 @@ export function error(e: unknown) {
   toast.error(e instanceof Error ? e.message : 'Falha na operação.')
 }
 /** Avisa na hora do clique; o mesmo aviso vira confirmação, ou sai de cena para o erro aparecer. */
-export async function starting(action: () => Promise<unknown>, done = 'Começou! Acompanhe o progresso na biblioteca.') {
+export async function starting(action: () => Promise<unknown>, done = 'Começou! Acompanhe em Meus vídeos.') {
   const id = toast.loading('Enviando para a fila…')
   try {
     await action()
