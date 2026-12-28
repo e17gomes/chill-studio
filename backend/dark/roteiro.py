@@ -1,5 +1,5 @@
 """Do tema ao roteiro: fatos com fonte, pedido para a IA e leitura da resposta."""
-import json, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import json, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from backend.dark import receitas
 
 AGENTE='desktop-video-tool/0.2' # genérico: nada sobre a pessoa ou o canal
@@ -51,7 +51,7 @@ def fatos(assunto):
                 x=wiki(lingua,titles=p['title'],prop='extracts',explaintext=1)[0]
                 texto=re.split(r'\n==+ *(?:Ver também|Referências|Notas|Bibliografia|Ligações externas|See also|References|Notes|In popular culture)',x.get('extract') or '')[0].strip()
                 if len(texto)>400:
-                    out.append((p['title'],f'https://{lingua}.wikipedia.org/wiki/'+urllib.parse.quote(p['title'].replace(' ','_')),texto[:9000]));break
+                    out.append((p['title'],f'https://{lingua}.wikipedia.org/wiki/'+urllib.parse.quote(p['title'].replace(' ','_')),texto[:14000]));break
         except (OSError,ValueError):falhas+=1
     if not out and falhas:raise ValueError('A Wikipédia não respondeu agora. Tente de novo em um minuto.')
     return out
@@ -65,36 +65,64 @@ Já publicados, não repita nem o assunto nem o ângulo: {json.dumps(feitos[-60:
 Proponha {quantos} temas bem diferentes entre si (época, lugar, tipo de história). Prefira o específico e pouco batido ao famoso.{' Todos precisam ter artigo na Wikipédia.' if rec['fatos'] else ''}
 Responda só JSON: {{"temas":[{{"tema":"assunto em até 90 letras","gancho":"primeira frase do vídeo, até 14 palavras","pesquisa":"{'título do artigo na Wikipédia em português | título em inglês' if rec['fatos'] else 'vazio'}"}}]}}"""
 
-def pedido_roteiro(rec,tema,segundos,estrutura,fontes,feitos):
+GANCHOS=('contradição: dois fatos verdadeiros que não cabem juntos','no meio da ação: alguém faz agora uma coisa que ainda não se entende','objeto: uma coisa concreta no lugar errado',
+    'número: um valor, tempo ou distância que parece erro','fim antes do começo: a consequência primeiro, a causa depois','regra: algo proibido, e o motivo ainda não dito',
+    'na pele de quem ouve: a mesma situação acontecendo com a pessoa','certeza derrubada: o que quase todo mundo acredita e está errado')
+CTAS=dict(auto='Escolha o que combina com o final: uma pergunta de opinião sobre este caso ou um convite para seguir dizendo o que vem no canal.',
+    pergunta='Faça uma pergunta de opinião sobre este caso, que divida quem assistiu e tenha mais de uma resposta defensável.',
+    seguir='Convide a seguir o canal dizendo o que a pessoa ganha: o tipo de história que vem depois.',nenhum='')
+
+def pedido_roteiro(rec,tema,segundos,estrutura,fontes,feitos,cta='auto',partes=1):
     base='\n\n'.join(f'FONTE: {t} ({u})\n{x}' for t,u,x in fontes)
-    verdade=('Use somente os fatos abaixo. O que não estiver neles não entra. Se uma informação for discutida, diga isso na fala.\n\n'+base) if rec['fatos'] else 'É ficção original. Não use personagem, lugar ou enredo de obra conhecida.'
-    n=round(segundos*PALAVRAS)
-    return f"""Você é roteirista de um canal brasileiro de vídeos narrados, sem apresentador.
+    verdade=('Use somente os fatos abaixo. O que não estiver neles não entra, nem para deixar o gancho mais forte. Se uma informação for discutida, diga isso na fala.\n\n'+base) if rec['fatos'] else 'É ficção original. Não use personagem, lugar ou enredo de obra conhecida.'
+    n=round(segundos*PALAVRAS);seg=lambda x:round(segundos*x)
+    serie=f"""
+Série: conte em {partes} partes, um vídeo de {segundos} segundos cada, publicados separados.
+- Cada parte se sustenta sozinha: responde a pergunta do próprio gancho e entrega algo que valeu o tempo.
+- Toda parte, menos a última, revela perto do fim um fato novo que abre uma pergunta MAIOR, e para antes de responder. O "cta" dela diz qual pergunta a próxima parte responde, com o detalhe concreto. Nada de "parte 2 em breve" sem dizer o quê.
+- Da parte 2 em diante, o gancho funciona para quem não viu a anterior, e a cena 2 situa a história em uma frase.
+- A pergunta aberta é respondida logo na primeira metade da parte seguinte. Só a última usa este fechamento: {CTAS[cta] or 'sem cta.'}
+""" if partes>1 else ''
+    fecho=CTAS[cta]
+    return f"""Você é roteirista de um canal brasileiro de vídeos narrados, sem apresentador. Seu trabalho é fazer a pessoa ficar até o último segundo porque quer saber, e não porque foi enganada.
 Canal: {rec['nome']}. Público: {rec['publico']} Tom: {rec['tom']}
 Cuidado: {rec['cuidado']}
 
-Escreva um vídeo vertical sobre: {tema}
-Tamanho: de {round(n*.92)} a {round(n*1.05)} palavras faladas no total.
-Estrutura deste vídeo: {estrutura}
+Escreva {'uma série vertical' if partes>1 else 'um vídeo vertical'} sobre: {tema}
+Tamanho{' de cada parte' if partes>1 else ''}: de {round(n*.92)} a {round(n*1.05)} palavras faladas no total.
+Estrutura: {estrutura}
+{serie}
+Mapa de atenção, em segundos:
+- 0 a 3, GANCHO. Até 12 palavras, com uma coisa concreta que dá para ver. Já começa no estranho: sem saudação, data, contexto nem "você sabia".
+- 3 a {seg(.15)}, MOTIVO PARA FICAR. Aumenta a pergunta do gancho e dá a primeira pista. Não repete o gancho com outras palavras.
+- {seg(.15)} a {seg(.4)}, primeira pista completa, e perto de {seg(.38)} a PRIMEIRA VIRADA: um fato que muda o que se pensava.
+- {seg(.4)} a {seg(.7)}, a dúvida cresce. Cada resposta traz outra pergunta. Perto de {seg(.65)}, a VIRADA MAIOR.
+- {seg(.7)} a {seg(.92)}, RESPOSTA. Entregue o que o gancho prometeu, por inteiro.
+- Última cena: uma frase que muda o sentido da primeira, para dar vontade de ver de novo.
+Ligue as cenas por "mas", "por isso" ou "só que", nunca por "e depois". No fim de cada cena, algo ainda falta.
+
+Ganchos: escreva em silêncio 10, com ângulos destes tipos: {'; '.join(random.sample(GANCHOS,4))}. Corte os que serviriam para outro vídeo, os que entregam a resposta e os que prometem o que a história não tem. O melhor é a fala da cena 1. Mais 3, de tipos diferentes, vão em "ganchos".
+"chamada": texto que aparece na tela nos primeiros segundos, de 2 a 6 palavras. Completa o gancho falado, não o repete. Quem vê sem som entende o assunto.
+"cta": {'fala final, depois da resposta, com até 16 palavras. '+(fecho or 'Só nas partes que têm continuação.') if fecho or partes>1 else 'deixe vazio.'} Nunca peça curtida, voto, "comente SIM", marcar amigos ou compartilhar: as redes escondem quem faz isso.
 
 Regras da fala:
-- A primeira frase tem até 12 palavras, é concreta e abre uma pergunta na cabeça de quem ouve.
 - Português brasileiro falado. Frases curtas, com tamanhos variados. Verbo no lugar de adjetivo.
-- Cada cena traz uma informação nova. Perto da metade, algo muda o que se pensava.
-- O final responde ou aprofunda a primeira frase. Sem pedir curtida nem "até a próxima".
-- Proibido: "você não vai acreditar", "prepare-se", "o que ninguém te conta", "mergulhe", "mas calma", "no mundo de hoje".
+- Cada cena traz uma informação nova e tem no máximo 24 palavras.
+- Proibido: "você não vai acreditar", "prepare-se", "fica até o final", "o que ninguém te conta", "mergulhe", "mas calma", "no mundo de hoje".
 - Escreva números e siglas do jeito que se fala.
 Títulos recentes do canal, para não repetir abertura nem fórmula: {json.dumps(feitos[-15:],ensure_ascii=False)}
 
-Imagens: cada cena mostra o que a fala diz, nunca um símbolo genérico, e nenhuma repete a composição da anterior.
+Imagens: cada cena mostra o que a fala diz, nunca um símbolo genérico, e nenhuma repete a composição da anterior. A da cena 1 é a mais forte de todas.
+- "virada": true só nas duas viradas. O vídeo ganha impacto de som e imagem ali.
 - "tipo":"real" para pessoa, lugar, obra, animal, objeto ou documento que existe; "gerada" para reconstituição, atmosfera ou ideia.
 - "busca": 3 nomes exatos, em inglês, de artigos da Wikipédia com foto do que a cena mostra, do mais específico ao mais geral, separados por | (exemplo: "Flannan Isles | Lighthouse keeper | Cliff"). Não repita artigos entre as cenas.
 - "imagem": descrição em inglês do quadro: o que aparece, onde, enquadramento e luz. Sem texto na imagem e sem rosto de pessoa real.
 
 {verdade}
 
-Responda só JSON, com {max(6,round(segundos/6.5))} a {round(segundos/4.5)} cenas:
-{{"titulo":"até 70 letras, sem caixa alta","descricao":"2 frases que não entregam o final","hashtags":["#Assim"],"cenas":[{{"fala":"1 ou 2 frases","tipo":"real","busca":"...","imagem":"..."}}],"conferir":["afirmação que merece ser checada antes de publicar"]}}"""
+Releia antes de responder: a cena 1 faria alguém parar o dedo? Alguma cena pode sair sem fazer falta? Se sim, reescreva.
+Responda só JSON, com {max(6,round(segundos/6))} a {round(segundos/4)} cenas{' por parte' if partes>1 else ''}:
+{'{"partes":[' if partes>1 else ''}{{"titulo":"até 70 letras, sem caixa alta","chamada":"2 a 6 palavras","ganchos":["...","...","..."],"descricao":"2 frases que não entregam o final","hashtags":["#Assim"],"cenas":[{{"fala":"1 ou 2 frases","virada":false,"tipo":"real","busca":"...","imagem":"..."}}],"cta":"","conferir":["afirmação que merece ser checada antes de publicar"]}}{', ... ]}' if partes>1 else ''}"""
 
 def pedido_receita(descricao):
     modelo=receitas.PRONTAS[0]
@@ -124,10 +152,16 @@ def ler(x):
     cenas=[]
     for c in x.get('cenas') if isinstance(x.get('cenas'),list) else []:
         fala=linha(c.get('fala'),500) if isinstance(c,dict) else ''
-        if re.search(r'\w',fala):cenas.append(dict(fala=fala,tipo='real' if c.get('tipo')=='real' else 'gerada',busca=linha(c.get('busca'),160),imagem=linha(c.get('imagem'),700)))
+        if re.search(r'\w',fala):cenas.append(dict(fala=fala,tipo='real' if c.get('tipo')=='real' else 'gerada',busca=linha(c.get('busca'),160),imagem=linha(c.get('imagem'),700),virada=c.get('virada') is True))
     if not 3<=len(cenas)<=60:raise ValueError('O roteiro precisa ter de 3 a 60 cenas com fala.')
     titulo=linha(x.get('titulo'),100)
     if not titulo:raise ValueError('Falta o título do vídeo.')
     lista=lambda k,n,q:[linha(v,n) for v in x.get(k) if linha(v,n)][:q] if isinstance(x.get(k),list) else []
-    return dict(titulo=titulo,descricao=linha(x.get('descricao'),600),cenas=cenas,conferir=lista('conferir',300,8),
+    return dict(titulo=titulo,chamada=linha(x.get('chamada'),60),ganchos=lista('ganchos',200,5),cta=linha(x.get('cta'),200),descricao=linha(x.get('descricao'),600),cenas=cenas,conferir=lista('conferir',300,8),
         hashtags=['#'+re.sub(r'\W','',h) for h in lista('hashtags',40,8) if re.sub(r'\W','',h)])
+
+def ler_partes(x):
+    """Um vídeo ou uma série de até 3 partes."""
+    partes=x.get('partes') if isinstance(x,dict) and 'partes' in x else [x]
+    if not isinstance(partes,list) or not 1<=len(partes)<=3:raise ValueError('A série precisa ter de 1 a 3 partes.')
+    return [ler(p) for p in partes]

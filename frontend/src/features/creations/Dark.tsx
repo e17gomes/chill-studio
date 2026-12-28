@@ -19,10 +19,29 @@ type Skill = {
 }
 type Info = { receitas: Skill[]; gemini: boolean; fal: boolean; preco: number | null; vozes: { value: string; label: string }[] }
 type Topic = { tema: string; gancho?: string; pesquisa?: string }
-type Take = { fala: string; tipo: 'real' | 'gerada'; busca: string; imagem: string }
-type Script = { titulo: string; descricao: string; hashtags: string[]; cenas: Take[]; conferir: string[] }
-type Written = { roteiro?: Script; pedido?: string; estrutura?: string; fontes?: [string, string][] }
+type Take = { fala: string; virada?: boolean; tipo: 'real' | 'gerada'; busca: string; imagem: string }
+type Script = { titulo: string; chamada: string; ganchos: string[]; cta: string; descricao: string; hashtags: string[]; cenas: Take[]; conferir: string[] }
+type Written = { partes?: Script[]; pedido?: string; estrutura?: string; fontes?: [string, string][] }
 const route = '/api/dark'
+const count = (s: string) => s.split(/\s+/).filter(Boolean).length
+
+/** O que costuma derrubar a retenção e dá para ver no texto, antes de gastar tempo montando. */
+function weak(s: Script, last: boolean) {
+  const hook = s.cenas[0].fala.split(/(?<=[.!?…])\s/)[0]
+  const long = s.cenas.flatMap((c, i) => (count(c.fala) > 26 ? [i + 1] : []))
+  const turns = s.cenas.filter((c, i) => i && c.virada).length
+  return [
+    count(hook) > 12 && `O gancho tem ${count(hook)} palavras. Até 12 prende melhor.`,
+    /^(olá|oi|hoje|neste vídeo|nesse vídeo|você sabia|bem-vind)/i.test(hook) && 'O gancho começa com aquecimento. Corte até a parte estranha.',
+    !s.chamada.trim() && 'Falta a chamada na tela. Quem vê sem som pode passar direto.',
+    count(s.chamada) > 6 && 'A chamada na tela tem mais de 6 palavras.',
+    !turns && 'Nenhuma cena marcada como virada. Marque onde a história muda.',
+    long.length > 0 && `Fala longa demais na cena ${long.join(', ')}. Divida ou corte.`,
+    count(s.cta) > 18 && 'O fechamento está longo. Uma frase basta.',
+    !last && !s.cta.trim() && 'Esta parte não diz o que a próxima responde.',
+    /curt[ae]|deixa? o like|comente? (sim|eu|aqui)|marque? (um|seu)|compartilh/i.test(s.cta) && 'O fechamento pede curtida, comentário pronto ou compartilhamento. As redes reduzem o alcance disso.',
+  ].filter((x) => typeof x === 'string')
+}
 
 export default function Dark() {
   const { data, isError } = useQuery({ queryKey: ['dark'], queryFn: () => api<Info>(route) })
@@ -42,7 +61,13 @@ function Factory({ info }: { info: Info }) {
   const [topics, setTopics] = useState<Topic[]>([])
   const [marked, mark] = useState<string[]>([])
   const [topic, setTopic] = useState<Topic>({ tema: '', pesquisa: '' })
-  const [script, setScript] = useState<Script>()
+  const [scripts, setScripts] = useState<Script[]>([])
+  const [part, setPart] = useState(0)
+  const [cta, setCta] = useState('auto')
+  const [parts, setParts] = useState('1')
+  const script: Script | undefined = scripts[part]
+  const setScript = (s: Script) => setScripts((all) => all.map((x, i) => (i === part ? s : x)))
+  const reset = () => { setScripts([]); setPart(0); setOrigin({}) }
   const [origin, setOrigin] = useState<Written>({})
   const [answer, setAnswer] = useState('')
   const [seconds, setSeconds] = useState('60')
@@ -56,7 +81,7 @@ function Factory({ info }: { info: Info }) {
   const imagens = info.preco === null ? 'aberto' : images || 'misto'
   const segundos = Number(seconds)
   const options = { receita: rec.id, segundos, voz, imagens, trilha: music }
-  const scenes = script?.cenas.length ?? Math.round(segundos / 5)
+  const scenes = scripts.length ? scripts.reduce((n, s) => n + s.cenas.length, 0) : Math.round(segundos / 4) * Number(parts)
   const paid = (videos: number) => (imagens === 'aberto' ? 0 : Math.ceil(scenes * videos * (info.preco ?? 0) * 100) / 100)
   const sent = [
     voz === 'gemini' ? 'a narração vai para o Gemini' : voz !== 'local' && 'a narração vai para a voz online da Microsoft',
@@ -78,16 +103,15 @@ function Factory({ info }: { info: Info }) {
     setSkill(id)
     setTopics([])
     mark([])
-    setScript(undefined)
-    setOrigin({})
+    reset()
   }
   function receive(x: Written) {
     setOrigin((o) => ({ ...o, ...x }))
-    if (x.roteiro) setScript(x.roteiro)
+    if (x.partes) { setScripts(x.partes); setPart(0) }
   }
-  const write = (extra: object) => api<Written>(route + '/roteiro', { receita: rec.id, segundos, ...topic, ...extra })
+  const write = (extra: object) => api<Written>(route + '/roteiro', { receita: rec.id, segundos, cta, partes: Number(parts), ...topic, ...extra })
   const change = (i: number, value: Partial<Take>) =>
-    setScript((s) => s && { ...s, cenas: s.cenas.map((c, k) => (k === i ? { ...c, ...value } : c)) })
+    script && setScript({ ...script, cenas: script.cenas.map((c, k) => (k === i ? { ...c, ...value } : c)) })
   const confirmed = (videos: number) =>
     !paid(videos) || ask(`Gasto máximo estimado: ${dollars(paid(videos))} em imagens, cobrado na sua conta ${info.fal ? 'da fal' : 'do Google'}.`, 'Gerar com imagens de IA')
   async function send(path: string, body: object, videos: number) {
@@ -96,7 +120,8 @@ function Factory({ info }: { info: Info }) {
     await Promise.all(['projetos', 'dark'].map((k) => client.invalidateQueries({ queryKey: [k] })))
     await go({ to: '/' })
   }
-  const words = script?.cenas.reduce((n, c) => n + c.fala.split(/\s+/).filter(Boolean).length, 0) ?? 0
+  const words = script ? script.cenas.reduce((n, c) => n + count(c.fala), count(script.cta)) : 0
+  const warnings = script ? weak(script, part === scripts.length - 1) : []
 
   return (
     <fieldset className="quick panel border-solid m-0" disabled={!!busy} aria-busy={!!busy}>
@@ -130,7 +155,7 @@ function Factory({ info }: { info: Info }) {
                   <strong className="text-sm">{t.tema}</strong>
                   {t.gancho && <p>“{t.gancho}”</p>}
                 </div>
-                <Button type="button" variant="ghost" onClick={() => { setTopic({ tema: t.tema, pesquisa: t.pesquisa }); setScript(undefined); setOrigin({}) }}>Usar</Button>
+                <Button type="button" variant="ghost" onClick={() => { setTopic({ tema: t.tema, pesquisa: t.pesquisa }); reset() }}>Usar</Button>
               </li>
             ))}
           </ul>
@@ -138,8 +163,8 @@ function Factory({ info }: { info: Info }) {
         {marked.length > 0 && (
           <div className="line flex-wrap">
             <small>Em lote, a IA escreve e monta sem você revisar o roteiro. Assista antes de publicar.</small>
-            <Button type="button" onClick={() => work('Enviando…', () => send('/lote', { temas: topics.filter((t) => marked.includes(t.tema)).map(({ tema, pesquisa }) => ({ tema, pesquisa })) }, marked.length))}>
-              Gerar {marked.length} {marked.length === 1 ? 'vídeo' : 'vídeos'}
+            <Button type="button" onClick={() => work('Enviando…', () => send('/lote', { temas: topics.filter((t) => marked.includes(t.tema)).map(({ tema, pesquisa }) => ({ tema, pesquisa })), cta, partes: Number(parts) }, marked.length))}>
+              Gerar {marked.length * Number(parts)} {marked.length * Number(parts) === 1 ? 'vídeo' : 'vídeos'}
             </Button>
           </div>
         )}
@@ -180,8 +205,37 @@ function Factory({ info }: { info: Info }) {
             )}
           </>
         )}
+        {scripts.length > 1 && (
+          <div className="pathChoice" role="group" aria-label="Parte da série">
+            {scripts.map((_, i) => <Button key={i} type="button" variant={i === part ? 'secondary' : 'ghost'} aria-pressed={i === part} onClick={() => setPart(i)}>Parte {i + 1}</Button>)}
+          </div>
+        )}
         {script && (
           <>
+            <div role="status">
+              <strong className="text-sm">{warnings.length ? 'Pontos que podem fazer sair do vídeo' : 'Raio-x: gancho, viradas e fechamento no lugar'}</strong>
+              {warnings.length > 0 && <ul className="list-disc pl-5 m-0">{warnings.map((x) => <li key={x}><p>{x}</p></li>)}</ul>}
+            </div>
+            {script.ganchos.length > 0 && (
+              <details className="voicesBox" open>
+                <summary>Trocar o gancho</summary>
+                <ul className="grid gap-2 m-0 p-0 pt-3 list-none">
+                  {script.ganchos.map((g, i) => (
+                    <li key={g} className="line">
+                      <p className="flex-1 min-w-0">{g}</p>
+                      <Button type="button" variant="ghost" aria-label={'Usar gancho: ' + g}
+                        onClick={() => setScript({ ...script, ganchos: script.ganchos.map((x, k) => (k === i ? script.cenas[0].fala : x)), cenas: script.cenas.map((c, k) => (k ? c : { ...c, fala: g })) })}>
+                        Usar
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <label>
+              Chamada na tela, no começo
+              <Input value={script.chamada} maxLength={60} onChange={(e) => setScript({ ...script, chamada: e.target.value })} />
+            </label>
             <label>
               Título
               <Input value={script.titulo} maxLength={100} onChange={(e) => setScript({ ...script, titulo: e.target.value })} />
@@ -192,6 +246,12 @@ function Factory({ info }: { info: Info }) {
                   Fala {i + 1}
                   <Textarea rows={2} maxLength={500} value={c.fala} onChange={(e) => change(i, { fala: e.target.value })} />
                 </label>
+                {i > 0 && (
+                  <label className="flex! items-center gap-2 cursor-pointer">
+                    <Checkbox checked={!!c.virada} onChange={(e) => change(i, { virada: e.target.checked })} />
+                    Virada: impacto de som e imagem
+                  </label>
+                )}
                 <details>
                   <summary className="cursor-pointer text-sm">Imagem · {c.tipo === 'real' && imagens !== 'ia' || imagens === 'aberto' ? c.busca || 'sem busca' : 'gerada por IA'}</summary>
                   <div className="grid gap-2 pt-2">
@@ -210,6 +270,10 @@ function Factory({ info }: { info: Info }) {
                 </details>
               </div>
             ))}
+            <label>
+              {part < scripts.length - 1 ? 'Gancho para a próxima parte' : 'Fechamento'}
+              <Textarea rows={2} maxLength={200} value={script.cta} placeholder="Vazio termina na última cena" onChange={(e) => setScript({ ...script, cta: e.target.value })} />
+            </label>
             {script.conferir.length > 0 && (
               <div role="note">
                 <strong className="text-sm">Confira antes de publicar</strong>
@@ -233,6 +297,17 @@ function Factory({ info }: { info: Info }) {
           <Choice label="Duração" value={seconds} onValueChange={setSeconds} options={['30', '45', '60', '90'].map((v) => ({ value: v, label: v + ' segundos' }))} />
         </label>
         <label>
+          Formato
+          <Choice label="Formato" value={parts} onValueChange={setParts}
+            options={[{ value: '1', label: 'Vídeo único' }, { value: '2', label: 'Série em 2 partes' }, { value: '3', label: 'Série em 3 partes' }]} />
+        </label>
+        <label>
+          Fechamento
+          <Choice label="Fechamento" value={cta} onValueChange={setCta}
+            options={[{ value: 'auto', label: 'A IA escolhe pelo final' }, { value: 'pergunta', label: 'Pergunta que divide opiniões' }, { value: 'seguir', label: 'Convite para seguir' }, { value: 'nenhum', label: 'Sem chamada' }]} />
+        </label>
+        {script && <small>Formato e fechamento valem para o próximo roteiro escrito.</small>}
+        <label>
           Voz
           <Choice label="Voz" value={voz} onValueChange={setVoice} options={voices} />
         </label>
@@ -246,12 +321,12 @@ function Factory({ info }: { info: Info }) {
           <Switch aria-labelledby="dark-music" checked={music} onCheckedChange={setMusic} />
         </div>
         {script && <small>{words} palavras · cerca de {Math.round(words / 2.45)} segundos</small>}
-        {paid(1) > 0 && <p>Gasto máximo estimado por vídeo: <strong>{dollars(paid(1))}</strong> em imagens.</p>}
+        {paid(1) > 0 && <p>Gasto máximo estimado{scripts.length || parts === '1' ? '' : ' por série'}: <strong>{dollars(paid(1))}</strong> em imagens.</p>}
         <small>Ao gerar, {sent}.</small>
         <Button type="button" disabled={!script || !topic.tema.trim() && !script.titulo.trim()}
-          onClick={() => work('Enviando…', () => send('/gerar', { tema: topic.tema.trim() || script!.titulo, estrutura: origin.estrutura ?? '', fontes: origin.fontes ?? [], roteiro: script }, 1))}>
+          onClick={() => work('Enviando…', () => send('/gerar', { tema: topic.tema.trim() || script!.titulo, estrutura: origin.estrutura ?? '', fontes: origin.fontes ?? [], partes: scripts }, 1))}>
           <Clapperboard />
-          Gerar vídeo
+          {scripts.length > 1 ? `Gerar ${scripts.length} partes` : 'Gerar vídeo'}
         </Button>
         {busy && <p role="status">{busy}</p>}
       </div>

@@ -24,21 +24,41 @@ def install(app,base,pool):
         return v.strip()
     def erro(e):return {'error':str(e)},400
 
-    def preparar(rec,tema,pesquisa,segundos):
+    def formato(j):
+        """Fechamento e número de partes, que mudam o pedido do roteiro."""
+        cta,partes=j.get('cta','auto'),j.get('partes',1)
+        if cta not in roteiro.CTAS or type(partes) is not int or not 1<=partes<=3:abort(400)
+        return dict(cta=cta,partes=partes)
+
+    def preparar(rec,tema,pesquisa,segundos,cta='auto',partes=1):
         """Pedido completo do roteiro, com fatos e uma estrutura que os últimos vídeos do canal não usaram."""
-        usadas=[x.get('estrutura') for x in historico(rec['id'])][-(len(rec['estruturas'])-1):]
+        usadas=list(dict.fromkeys(x.get('estrutura') for x in reversed(historico(rec['id']))))[:(len(rec['estruturas'])-1)]
         estrutura=random.choice([e for e in rec['estruturas'] if e not in usadas] or rec['estruturas'])
         fontes=roteiro.fatos(pesquisa or tema) if rec['fatos'] else []
         if rec['fatos'] and not fontes:raise ValueError('Não achei fatos sobre este tema na Wikipédia. Preencha o assunto da pesquisa com o nome do artigo, em português | em inglês.')
-        return dict(pedido=roteiro.pedido_roteiro(rec,tema,segundos,estrutura,fontes,feitos(rec['id'])),estrutura=estrutura,fontes=[[t,u] for t,u,_ in fontes])
+        return dict(pedido=roteiro.pedido_roteiro(rec,tema,segundos,estrutura,fontes,feitos(rec['id']),cta,partes),estrutura=estrutura,fontes=[[t,u] for t,u,_ in fontes])
 
     def escrever(ped):
         assunto=ped.get('pesquisa')
         if not assunto and ped['receita']['fatos']:
             # Tema digitado raramente é o nome do artigo.
             assunto=str(roteiro.json_de(gemini.escrever(gemini.chave(base),'Qual artigo da Wikipédia trata deste assunto? '+ped['tema']+'\nResponda só JSON: {"artigo":"título em português | título em inglês"}')).get('artigo') or '')[:200]
-        x=preparar(ped['receita'],ped['tema'],assunto,ped['segundos'])
-        return dict(roteiro=roteiro.ler(roteiro.json_de(gemini.escrever(gemini.chave(base),x['pedido']))),estrutura=x['estrutura'],fontes=x['fontes'])
+        x=preparar(ped['receita'],ped['tema'],assunto,ped['segundos'],ped.get('cta','auto'),ped.get('partes',1))
+        return dict(partes=roteiro.ler_partes(roteiro.json_de(gemini.escrever(gemini.chave(base),x['pedido']))),estrutura=x['estrutura'],fontes=x['fontes'])
+
+    def seriar(partes):
+        """Numera a série também no título, que é o que aparece no perfil."""
+        n=len(partes);out=[]
+        for k,r in enumerate(partes,1):
+            if n>1 and f'parte {k}' not in r['titulo'].lower():r=dict(r,titulo=f"{r['titulo'][:88]} | Parte {k}")
+            out.append(dict(roteiro=r,parte=k,total=n))
+        return out
+
+    def em_lote(ped):
+        """Escreve já na fila: a primeira parte segue neste trabalho e as outras entram atrás."""
+        x=escrever(ped);primeira,*outras=seriar(x.pop('partes'))
+        for r in outras:enfileirar(dict(ped,**{**x,**r}))
+        return dict(x,**primeira)
 
     def anotar(ped):
         with lock:
@@ -64,7 +84,7 @@ def install(app,base,pool):
         store.save(p/'roteiro.json',dict(titulo=titulo,nicho='chill',script=titulo,mode='narrator',dark=True))
         (p/'nome').write_text(titulo,encoding='utf8')
         (p/'estado').write_text('Na fila',encoding='utf8')
-        pool.submit(montagem.produzir,p,base,escrever,anotar)
+        pool.submit(montagem.produzir,p,base,em_lote,anotar)
         return p.name
 
     @app.get('/api/dark')
@@ -97,10 +117,10 @@ def install(app,base,pool):
         """`modo`: ia escreve; pedido devolve o texto para usar em outra IA; colar lê a resposta dela."""
         j=corpo();rec=receita(j.get('receita'))
         try:
-            if j.get('modo')=='colar':return dict(roteiro=roteiro.ler(roteiro.json_de(frase(j,'resposta',60000))))
+            if j.get('modo')=='colar':return dict(partes=roteiro.ler_partes(roteiro.json_de(frase(j,'resposta',60000))))
             if j.get('segundos') not in (30,45,60,90):abort(400)
-            ped=dict(receita=rec,tema=frase(j,'tema',200),pesquisa=frase(j,'pesquisa',200,True),segundos=j['segundos'])
-            return preparar(rec,ped['tema'],ped['pesquisa'],ped['segundos']) if j.get('modo')=='pedido' else escrever(ped)
+            ped=dict(receita=rec,tema=frase(j,'tema',200),pesquisa=frase(j,'pesquisa',200,True),segundos=j['segundos'],**formato(j))
+            return preparar(rec,ped['tema'],ped['pesquisa'],ped['segundos'],ped['cta'],ped['partes']) if j.get('modo')=='pedido' else escrever(ped)
         except (gemini.Recusa,ValueError) as e:return erro(e)
 
     @app.post('/api/dark/gerar')
@@ -108,16 +128,16 @@ def install(app,base,pool):
         j=corpo();rec=receita(j.get('receita'))
         fontes=j.get('fontes') or []
         if not isinstance(fontes,list) or any(not isinstance(f,list) or len(f)!=2 or not all(isinstance(v,str) and len(v)<500 for v in f) for f in fontes[:6]):abort(400)
-        try:ped=dict(opcoes(j,rec['id']),receita=rec,tema=frase(j,'tema',200),estrutura=frase(j,'estrutura',600,True),fontes=fontes[:6],roteiro=roteiro.ler(j.get('roteiro')))
+        try:ped=dict(opcoes(j,rec['id']),receita=rec,tema=frase(j,'tema',200),estrutura=frase(j,'estrutura',600,True),fontes=fontes[:6]);partes=roteiro.ler_partes(dict(partes=j.get('partes')))
         except ValueError as e:return erro(e)
-        return dict(id=enfileirar(ped))
+        return dict(ids=[enfileirar(dict(ped,**r)) for r in seriar(partes)])
 
     @app.post('/api/dark/lote')
     def lote():
         j=corpo();rec=receita(j.get('receita'));lista=j.get('temas')
         if not isinstance(lista,list) or not 1<=len(lista)<=12 or any(not isinstance(t,dict) for t in lista):abort(400)
         if not gemini.chave(base):return {'error':'A produção em lote precisa da chave do Gemini para escrever os roteiros.'},400
-        try:op=opcoes(j,rec['id'])
+        try:op=dict(opcoes(j,rec['id']),**formato(j))
         except ValueError as e:return erro(e)
         return dict(ids=[enfileirar(x) for x in [dict(op,receita=rec,tema=frase(t,'tema',200),pesquisa=frase(t,'pesquisa',200,True)) for t in lista]])
 

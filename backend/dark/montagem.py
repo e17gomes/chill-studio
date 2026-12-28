@@ -1,5 +1,5 @@
 """Narração, legenda palavra a palavra, movimento e trilha: do roteiro ao MP4 vertical."""
-import json, math, random, re, subprocess, traceback, wave
+import json, math, random, re, subprocess, textwrap, traceback, wave
 from array import array
 from concurrent.futures import ThreadPoolExecutor
 from backend.criacoes import palco
@@ -105,7 +105,14 @@ def blocos(ditas):
         g.append(f)
     return out
 
-def legenda(ditas,fim,rec,creditos,altura):
+def quebra(s):
+    """Letreiro em linhas parecidas, de preferência uma frase por linha."""
+    s=re.sub(r'[{}\\\\]','',s).upper();frases=re.split(r'(?<=[.!?…]) ',s)
+    if 1<len(frases)<4 and max(map(len,frases))<=18:return '\\N'.join(frases)
+    linhas=len(textwrap.wrap(s,18))
+    return '\\N'.join(next(x for w in range(6,19) if len(x:=textwrap.wrap(s,w,break_long_words=w==18))<=linhas))
+
+def legenda(ditas,fim,rec,creditos,altura,tarjas=()):
     bgr=lambda c:f'&H{c[4:6]}{c[2:4]}{c[:2]}&'.upper()
     limpa=lambda s:re.sub(r'[{}\\]','',s)
     ass=f"""[Script Info]
@@ -118,6 +125,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Fala,{rec['fonte']},100,&H00FFFFFF,&H00FFFFFF,&H00101010,&H90000000,-1,0,0,0,100,100,0,0,1,7,3,5,60,60,0,1
+Style: Tarja,{rec['fonte']},84,&H00101010,&H00101010,{bgr(rec['cor'])[:-1].replace('&H','&H00')},&H00000000,-1,0,0,0,100,100,0,0,3,18,0,5,90,90,0,1
 Style: Foto,Segoe UI,27,&H40FFFFFF,&H00FFFFFF,&H80000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,7,48,48,96,1
 
 [Events]
@@ -135,6 +143,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             linha=' '.join(f"{{\\c{bgr(rec['cor'])}}}{limpa(x[0])}{{\\c&HFFFFFF&}}" if k==i else limpa(x[0]) for k,x in enumerate(g))
             pulo=f'\\fscx{cabe*.86:.0f}\\fscy{cabe*.86:.0f}\\t(0,90,\\fscx{cabe}\\fscy{cabe})' if i==0 else f'\\fscx{cabe}\\fscy{cabe}'
             ass+=f'Dialogue: 1,{palco.stamp(a)},{palco.stamp(ate)},Fala,,0,0,0,,{{\\pos({W//2},{altura}){pulo}}}{linha}\n'
+    for a,b,s in tarjas:
+        # Entra com um pulo curto: chama o olho de quem está sem som.
+        ass+=f"Dialogue: 2,{palco.stamp(a)},{palco.stamp(b)},Tarja,,0,0,0,,{{\\pos({W//2},470)\\fscx70\\fscy70\\t(0,110,\\fscx104\\fscy104)\\t(110,180,\\fscx100\\fscy100)\\fad(0,120)}}{quebra(s)}\n"
     for a,b,c in creditos:
         ass+=f"Dialogue: 0,{palco.stamp(a)},{palco.stamp(b)},Foto,,0,0,0,,Foto: {limpa(c['autor'])} · {c['licenca'].strip()}\n"
     return ass
@@ -147,7 +158,8 @@ def planos(cenas,ditas,fim,rec,sorte):
     out=[]
     for i,a in enumerate(inicio):
         b=inicio[i+1] if i+1<len(inicio) else fim
-        partes=max(1,round((b-a)/(rec['corte']*sorte.uniform(.85,1.15))))
+        # Nos primeiros segundos a imagem troca quase duas vezes mais rápido: é onde se decide ficar.
+        partes=max(1,round((b-a)/(rec['corte']*sorte.uniform(.85,1.15)*(.55 if a<4 else 1))))
         marcas=[a]
         for k in range(1,partes):
             alvo=a+(b-a)*k/partes
@@ -162,8 +174,17 @@ def movimento(tipo,n):
     k=f'on/{max(1,n-1)}'
     z,x,y={'entra':(f'1+.16*{k}','.5','.45'),'sai':(f'1.18-.16*{k}','.5','.45'),
         'sobe':('1.16','.5',f'1-{k}'),'desce':('1.16','.5',k),'direita':('1.18',k,'.45'),'esquerda':('1.18',f'1-{k}','.45'),
-        'detalhe':(f'1.55+.12*{k}','.5','.38'),'detalhe2':(f'1.7-.14*{k}','.62','.45')}[tipo]
+        'golpe':(f'1.05+.3*(1-exp(-on/4))+.05*{k}','.5','.42'),'detalhe':(f'1.55+.12*{k}','.5','.38'),'detalhe2':(f'1.7-.14*{k}','.62','.45')}[tipo]
     return f"zoompan=z='{z}':x='(iw-iw/zoom)*({x})':y='(ih-ih/zoom)*({y})':d={n}:s={W}x{H}:fps={FPS}"
+
+def tarjas(ped,ditas,inicio,fim):
+    """[(início, fim, texto)] dos letreiros: a chamada do gancho, a parte da série e o fechamento."""
+    rot=ped['roteiro'];n=len(rot['cenas']);parte,total=ped.get('parte') or 1,ped.get('total') or 1
+    ate=min(max(2.6,min(4,inicio.get(1,3))),fim);out=[]
+    if rot.get('chamada'):out.append((0,ate,rot['chamada']))
+    if total>1:out.append((ate+.1 if rot.get('chamada') else 0,ate+2.6,f'Parte {parte} de {total}'))
+    if rot.get('cta') and (texto:=f'Parte {parte+1} no perfil' if parte<total else 'Qual a sua opinião?' if '?' in rot['cta'] else 'Siga o canal' if re.search(r'\bsig\w+',rot['cta'],re.I) else ''):out.append((inicio[n],fim,texto))
+    return out
 
 def descricao(rot,creditos,fontes,ficcao):
     """Texto da publicação: créditos sempre completos, porque a licença exige."""
@@ -184,19 +205,23 @@ def produzir(p,base,escrever,anotar):
         if not ped.get('roteiro'):
             state('Escrevendo roteiro');ped.update(escrever(ped))
             (p/'dark.json').write_text(json.dumps(ped,ensure_ascii=False,indent=1),encoding='utf8')
-        rot=ped['roteiro'];cenas=rot['cenas'];sorte=random.Random(p.name)
+        rot=ped['roteiro'];cenas=[*rot['cenas'],*([dict(fala=rot['cta'],cta=True)] if rot.get('cta') else [])];sorte=random.Random(p.name)
         (p/'nome').write_text(rot['titulo'],encoding='utf8')
         state('Gravando narração')
         ditas,fim=narrar(p,base,rec,cenas,ped['voz'])
+        inicio,n={},0
+        for i,c in enumerate(cenas):inicio[i]=ditas[n][1];n+=len(c['fala'].split())
+        viradas=[i for i,c in enumerate(cenas) if i and c.get('virada')][:4]
         cortes=planos(cenas,ditas,fim,rec,sorte)
-        acervo=material.Acervo(ped.get('fontes') or [],[c['busca'] for c in cenas] if ped['imagens']!='ia' else []);imagens,geradas=[],0
+        acervo=material.Acervo(ped.get('fontes') or [],[c['busca'] for c in rot['cenas']] if ped['imagens']!='ia' else []);imagens,geradas=[],0
         for i,c in enumerate(cenas):
             state(f'Buscando imagens {i+1} de {len(cenas)}');imagens.append([])
+            if c.get('cta'):continue # fecha sobre as imagens do final, sem gastar outra
             for k,x in enumerate(material.achar(base,rec,c,ped['imagens'],acervo,sorte.randrange(2**31),max(1,sum(j==i for j,_,_ in cortes)))):
                 try:material.quadro(x[0],p/f'cena{i}_{k}.jpg',W*3//2,H*3//2,CORES[rec['tratamento']])
                 except subprocess.CalledProcessError:continue # arquivo defeituoso não derruba o vídeo
                 geradas+=x[2];imagens[i].append((f'cena{i}_{k}.jpg',x[1]))
-        faltou=[i for i,x in enumerate(imagens) if not x]
+        faltou=[i for i,x in enumerate(imagens) if not x and not cenas[i].get('cta')]
         if len(cenas)-len(faltou)<max(2,len(cenas)/3):raise gemini.Recusa('Faltou imagem para a maioria das cenas. Mude o que buscar em cada cena ou use imagens geradas por IA.')
         if faltou:avisos.append('Sem imagem própria, repetindo a de outra: cena '+', '.join(str(i+1) for i in faltou)+'.')
         # Cena sem imagem usa a mais próxima, que costuma ser do mesmo assunto.
@@ -207,20 +232,23 @@ def produzir(p,base,escrever,anotar):
             plano[i]=plano.get(i,-1)+1
             nome,credito=imagens[i][plano[i]%len(imagens[i])];vez=vistas.get(nome,0);vistas[nome]=vez+1
             opcoes=['entra','sai','sobe','desce','direita','esquerda'] if vez==0 else ['detalhe','detalhe2']
-            ultimo=sorte.choice([o for o in opcoes if o!=ultimo])
-            filmes.append(['-i',nome,'-vf',f"{movimento(ultimo,n)},noise=alls={GRAO[rec['tratamento']]}:allf=t,vignette=PI/5,format=yuv420p",'-frames:v',n,'-an','-c:v','libx264','-preset','ultrafast','-crf',15,'-threads',1,f'part{k}.mp4'])
+            ultimo='golpe' if i in viradas and plano[i]==0 else sorte.choice([o for o in opcoes if o!=ultimo])
+            filmes.append(['-i',nome,'-vf',f"{movimento(ultimo,n)},noise=alls={GRAO[rec['tratamento']]}:allf=t,vignette=PI/5{',fade=t=in:s=0:n=5:color=white' if ultimo=='golpe' else ''},format=yuv420p",'-frames:v',n,'-an','-c:v','libx264','-preset','ultrafast','-crf',15,'-threads',1,f'part{k}.mp4'])
             if credito and credito['exige']:notas.append((q/FPS,(q+n)/FPS,credito))
         with ThreadPoolExecutor(3) as grupo: # o zoom do FFmpeg usa um núcleo só
             for k,_ in enumerate(grupo.map(lambda f:rodar(p,f),filmes)):state(f'Montando plano {k+1} de {len(cortes)}')
         creditos=[c for c in {n:c for lista in imagens for n,c in lista}.values() if c]
         (p/'lista.txt').write_text('\n'.join(f'file part{k}.mp4' for k in range(len(cortes))))
         state('Adicionando legendas')
-        (p/'legenda.ass').write_text(legenda(ditas,fim,rec,notas,sorte.choice((1180,1240,1300))),encoding='utf8')
-        entra=['-f','concat','-safe',1,'-i','lista.txt','-i','voz.wav'];som='[1:a]loudnorm=I=-15:TP=-1.5,aresample=48000[a]'
+        (p/'legenda.ass').write_text(legenda(ditas,fim,rec,notas,sorte.choice((1180,1240,1300)),tarjas(ped,ditas,inicio,fim)),encoding='utf8')
+        golpes=[inicio[i] for i in viradas]
+        entra=['-f','concat','-safe',1,'-i','lista.txt','-i','voz.wav'];mixa=lambda n:f'amix=inputs={n}:duration=first:normalize=0,loudnorm=I=-15:TP=-1.5,aresample=48000[a]'
+        efeito=trilha.efeitos(golpes)+';' if golpes else ''
+        som=efeito+('[1:a]aresample=48000,aformat=channel_layouts=stereo[z];[z][e]'+mixa(2) if golpes else '[1:a]loudnorm=I=-15:TP=-1.5,aresample=48000[a]')
         if ped['trilha']:
             # A trilha abaixa sozinha quando o narrador fala.
-            som=(trilha.filtro(rec['trilha'],fim,sorte)+';[1:a]aresample=48000,asplit[z][s];'
-                 '[m][s]sidechaincompress=threshold=.03:ratio=3:attack=80:release=500[b];[z][b]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-15:TP=-1.5,aresample=48000[a]')
+            som=(efeito+trilha.filtro(rec['trilha'],fim,sorte)+';[1:a]aresample=48000,asplit[z][s];'
+                 '[m][s]sidechaincompress=threshold=.03:ratio=3:attack=80:release=500[b];[z][b]'+('[e]'+mixa(3) if golpes else mixa(2)))
         rodar(p,[*entra,'-filter_complex','[0:v]ass=legenda.ass[f];'+som,'-map','[f]','-map','[a]','-t',f'{fim:.3f}','-c:v','libx264','-preset','veryfast','-crf',20,'-maxrate','9M','-bufsize','18M','-threads',3,
             '-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-ac',2,'-movflags','+faststart','final.mp4'],espera=3600)
         out=p/'saida/clips';out.mkdir(parents=True,exist_ok=True)

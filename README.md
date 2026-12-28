@@ -126,6 +126,9 @@ Cada canal é uma **skill**: um JSON com público, tom, estruturas de roteiro, c
 
 - **Fatos:** vêm do artigo da Wikipédia informado. Artigo com outro título é recusado, para não misturar histórias. As fontes seguem na descrição.
 - **Roteiro:** com a chave do Gemini, o Studio sugere temas, escreve e produz em lote. Sem ela, copie o pedido para outra IA e cole a resposta. O pedido troca a estrutura a cada vídeo e lista os títulos já feitos.
+- **Retenção:** o pedido traz gancho até 3 s, duas viradas, resposta completa e um final que retoma o começo. O roteiro volta com três ganchos alternativos, a chamada que aparece na tela e o fechamento. O raio-x aponta o que costuma fazer sair do vídeo. Cena marcada como **virada** ganha golpe de som e de imagem.
+- **Série:** de 2 ou 3 partes. Cada parte responde o próprio gancho e abre a pergunta da seguinte. Publique na ordem: a tela promete a próxima parte no perfil.
+- **Fechamento:** pergunta de opinião ou convite para seguir. O pedido proíbe "comente SIM" e parecidos, que a Meta [rebaixa](https://transparency.meta.com/features/approach-to-ranking/content-distribution-guidelines/engagement-bait/).
 - **Imagens:** fotos em domínio público, CC0 ou CC BY dos artigos da Wikipédia, com o Openverse de reserva (poucas buscas por dia sem cadastro). Com a chave do Gemini ou da fal, também imagens geradas, com o gasto estimado antes.
 - **Voz:** Gemini, voz online da Microsoft (`edge-tts`, sem garantia de disponibilidade) ou voz local, que exige o módulo Animação e vozes.
 - **Trilha:** composta pelo FFmpeg na hora, sem música de terceiros.

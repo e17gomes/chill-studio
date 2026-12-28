@@ -30,4 +30,11 @@ def filtro(clima,duracao,sorte):
     return (f"aevalsrc=exprs='{lados[0]}|{lados[1]}':s=22050:d={VOLTA},aloop=-1:size={VOLTA*22050},lowpass={1100 if escuro else 2400}[n];{vento};"
         "aevalsrc=exprs='(random(0)-.5)*exp(-2.2*t)|(random(1)-.5)*exp(-2.2*t)':s=22050:d=3[eco];"
         f"[n][v]amix=inputs=2:duration=longest:normalize=0,atrim=0:{duracao+1:.2f},asplit[seco][manda];[manda][eco]afir=dry=0:wet=1:irnorm=2[longe];[seco][longe]amix=inputs=2:weights='.6 1':duration=first:normalize=0,"
-        f'aresample=48000,loudnorm=I=-25:TP=-4,aresample=48000,afade=t=in:d=1.2,afade=t=out:st={max(0,duracao-2):.2f}:d=2[m]')
+        f'aresample=48000,loudnorm=I=-25:TP=-4,aresample=48000,afade=t=in:d=1.2,afade=t=out:st={max(0,duracao-.5):.2f}:d=0.5[m]')
+
+def efeitos(tempos):
+    """Sopro que cresce e golpe grave em cada instante; termina em [e]. Sintetizado, como a trilha."""
+    n=len(tempos)
+    som="aevalsrc=exprs='if(lt(t,.5),(random(0)-.5)*.5*pow(t/.5,3),.75*exp(-4.5*(t-.5))*sin(2*PI*(46*(t-.5)+5*(1-exp(-12*(t-.5)))))+.12*(random(1)-.5)*exp(-22*(t-.5)))':s=48000:d=2,aformat=channel_layouts=stereo"
+    return (som+f',asplit={n}'+''.join(f'[g{i}]' for i in range(n))+';'+';'.join(f'[g{i}]adelay={round(max(0,t-.5)*1000)}:all=1[h{i}]' for i,t in enumerate(tempos))+';'
+        +''.join(f'[h{i}]' for i in range(n))+f'amix=inputs={n}:duration=longest:normalize=0[e]')
