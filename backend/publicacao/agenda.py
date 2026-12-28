@@ -19,9 +19,38 @@ def install(app,base,pool,clip):
     config=base/'canais.json'
     store=Catalog(base)
     load,save=store.load,store.save
-    def token():
-        if keyfile.exists(): return win32crypt.CryptUnprotectData(keyfile.read_bytes(),None,None,None,0)[1].decode()
-        return os.environ.get('BUFFER_API_KEY','')
+    def contas():
+        """[{id, nome, key}] de cada conta do Buffer. Antes o arquivo guardava só uma chave solta."""
+        if keyfile.exists():
+            raw=win32crypt.CryptUnprotectData(keyfile.read_bytes(),None,None,None,0)[1].decode()
+            return json.loads(raw) if raw.startswith('[') else [dict(id='principal',nome='Buffer',key=raw)]
+        k=os.environ.get('BUFFER_API_KEY','')
+        return [dict(id='principal',nome='Buffer',key=k)] if k else []
+    def guardar(lista):
+        if not lista:return keyfile.unlink(missing_ok=True)
+        # Troca de uma vez: uma gravação interrompida não pode levar todas as chaves.
+        tmp=keyfile.with_name('buffer.novo.dpapi')
+        tmp.write_bytes(win32crypt.CryptProtectData(json.dumps(lista).encode(),'Chill Studio',None,None,None,0))
+        tmp.replace(keyfile)
+    def dona(c,lista):
+        # Canal salvo antes de haver várias contas é da primeira.
+        return c.get('conta') or (lista[0]['id'] if lista else '')
+    def token(c):
+        lista=contas()
+        return next((a['key'] for a in lista if a['id']==dona(c,lista)),'')
+    def canais(k):
+        """(conta no Buffer, nome, canais) que a chave alcança."""
+        found=gql('query {account {id name organizations {id name}}}',k)['data']['account']
+        channels=[]
+        for org in found['organizations']:
+            q='query {channels(input:{organizationId:'+json.dumps(org['id'])+'}){id name service metadata{... on PinterestMetadata{boards{serviceId name}}}}}'
+            for c in gql(q,k)['data']['channels']:
+                if c['service'].lower() in nets:
+                    entry=dict(id=c['id'],org=org['id'],name=c['name'],service=c['service'].lower())
+                    # Pinterest exige um board: cada um vira um destino.
+                    channels+=[dict(entry,id=c['id']+'/'+b['serviceId'],name=c['name']+' · '+b['name'])
+                               for b in (c.get('metadata') or {}).get('boards',[])] if entry['service']=='pinterest' else [entry]
+        return found.get('id'),found.get('name'),channels
     def gql(q,k):
         return publicar.request('https://api.buffer.com',json.dumps({'query':q}).encode(),{'Content-Type':'application/json'},k)
     def settings(): return load(config) if config.exists() else {'channels':[],'map':{}}
@@ -60,28 +89,55 @@ def install(app,base,pool,clip):
     @app.get('/api/agenda')
     def agenda():
         with lock:
-            return dict(**settings(),connected=bool(token()),items=[dict(load(p),id=p.stem) for p in sorted(queue.glob('*.json'))])
+            s,lista=settings(),contas()
+            return dict(channels=[dict(c,conta=dona(c,lista)) for c in s['channels']],map=s['map'],
+                contas=[dict(id=a['id'],nome=a['nome']) for a in lista],connected=bool(lista),items=[dict(load(p),id=p.stem) for p in sorted(queue.glob('*.json'))])
     @app.get('/previa/<id>')
     def preview(id):return send_file(media(load(draft(id))),conditional=True)
     @app.post('/conectar')
     def connect():
-        k=request.json.get('key','').strip() or token()
-        if not k:return {'error':'Informe a chave do Buffer.'},400
-        try:
-            orgs=gql('query {account {organizations {id name}}}',k)['data']['account']['organizations']
-            channels=[]
-            for org in orgs:
-                q='query {channels(input:{organizationId:'+json.dumps(org['id'])+'}){id name service metadata{... on PinterestMetadata{boards{serviceId name}}}}}'
-                for c in gql(q,k)['data']['channels']:
-                    if c['service'].lower() in nets:
-                        entry=dict(id=c['id'],org=org['id'],name=c['name'],service=c['service'].lower())
-                        # Pinterest exige um board: cada um vira um destino.
-                        channels+=[dict(entry,id=c['id']+'/'+b['serviceId'],name=c['name']+' · '+b['name'])
-                                   for b in (c.get('metadata') or {}).get('boards',[])] if entry['service']=='pinterest' else [entry]
-        except Exception:return {'error':'Não foi possível consultar os canais. Confira a chave e a conexão.'},400
+        """Com `key`, adiciona uma conta (ou troca a chave de `conta`). Sem chave, atualiza os canais de todas."""
+        j=request.json
+        k,nome,alvo=(str(j.get(x) or '').strip() for x in ('key','nome','conta'))
+        if len(k)>1000 or len(nome)>40:abort(400)
+        with lock:lista=contas()
+        if alvo and not any(a['id']==alvo for a in lista):return {'error':'Esta conta não existe mais. Atualize a tela.'},404
+        pedir=[dict(id=alvo,nome=nome,key=k)] if k else lista
+        if not pedir:return {'error':'Informe a chave do Buffer.'},400
+        achados,falhas=[],[]
+        for a in pedir:
+            try:achados.append((a,*canais(a['key'])))
+            except Exception:falhas.append(a['nome'] or 'nova conta')
+        if not achados:return {'error':'Não foi possível consultar os canais. Confira a chave e a conexão.'},400
         with lock:
-            keyfile.write_bytes(win32crypt.CryptProtectData(k.encode(),'Chill Studio',None,None,None,0))
-            save(config,dict(channels=channels,map={a:b for a,b in settings()['map'].items() if any(c['id']==b for c in channels)}))
+            lista,s=contas(),settings()
+            velhos=[dict(c,conta=dona(c,lista)) for c in s['channels']]
+            for a,buffer,titulo,channels in achados:
+                # A mesma chave, ou outra chave da mesma conta, atualiza em vez de duplicar.
+                atual=next((x for x in lista if x['id']==a['id']),None) if a['id'] else \
+                    next((x for x in lista if x['key']==a['key'] or buffer and x.get('buffer')==buffer),None)
+                if a['id'] and not atual:continue # removida enquanto o Buffer respondia
+                if not atual:
+                    atual=dict(id=uuid.uuid4().hex if lista else 'principal',nome=(titulo or '')[:40] or f'Conta {len(lista)+1}')
+                    lista.append(atual)
+                if k:atual['key']=k
+                if nome:atual['nome']=nome
+                if buffer:atual['buffer']=buffer
+                novos={c['id'] for c in channels}
+                velhos=[c for c in velhos if c['conta']!=atual['id'] and c['id'] not in novos]+[dict(c,conta=atual['id']) for c in channels]
+            guardar(lista)
+            save(config,dict(channels=velhos,map={a:b for a,b in s['map'].items() if any(c['id']==b for c in velhos)}))
+        return {'ok':True,'falhas':falhas}
+    @app.post('/conta/<id>/remover')
+    def disconnect(id):
+        with lock:
+            lista,s=contas(),settings()
+            if not any(a['id']==id for a in lista):return {'error':'Esta conta não existe mais. Atualize a tela.'},404
+            if not keyfile.exists():return {'error':'Esta conta vem da variável BUFFER_API_KEY do Windows. Remova por lá.'},400
+            channels=[dict(c,conta=dona(c,lista)) for c in s['channels']]
+            channels=[c for c in channels if c['conta']!=id]
+            guardar([a for a in lista if a['id']!=id])
+            save(config,dict(channels=channels,map={a:b for a,b in s['map'].items() if any(c['id']==b for c in channels)}))
         return {'ok':True}
     @app.post('/mapa')
     def mapping():
@@ -123,7 +179,8 @@ def install(app,base,pool,clip):
             s=settings()
             channel=s['map'].get(n+'-'+j['rede'])
             c=next((x for x in s['channels'] if x['id']==channel and x['service']==j['rede']),None)
-            if not c or channel!=data.get('canal') or not token():return {'error':'Conecte e confira a conta em Contas.'},400
+            k=token(c) if c else ''
+            if not k or channel!=data.get('canal'):return {'error':'Conecte e confira a conta em Contas.'},400
             try:
                 dt=datetime.strptime(j['quando'],'%Y-%m-%dT%H:%M').replace(tzinfo=tz)
                 if dt<=datetime.now(tz)+timedelta(minutes=2):raise ValueError()
@@ -139,7 +196,6 @@ def install(app,base,pool,clip):
                 db.commit()
             j.update(status='Enviando',destino=c['name'],utc=dt.astimezone(timezone.utc).isoformat().replace('+00:00','Z'))
             save(path,j)
-            k=token()
         attempted=False
         refusal=''
         try:
