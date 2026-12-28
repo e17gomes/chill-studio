@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
 export type Actor = { name: string; look: string; voice: string }
+/** Narração pronta no lugar da voz do Studio. `antes` e `depois` são pausas, em segundos. */
+export type Narration = { clip: string; nome: string; duration: number; antes: number; depois: number }
 export type Scene = {
   action: string
   line: string
@@ -12,6 +14,7 @@ export type Scene = {
   camera?: string
   move?: string
   mood?: string
+  audio?: Narration | null
 }
 export type Episode = { title: string; idea: string; memory: string; script?: string; scenes: Scene[] }
 export type Series = {
@@ -31,7 +34,7 @@ const auto = { value: '', label: 'Automático' }
 export const cameras = [
   auto,
   { value: 'aberto', label: 'Plano aberto' },
-  { value: 'close', label: 'Close em quem fala' },
+  { value: 'close', label: 'Close em quem fala e age' },
   { value: 'aproxima', label: 'Aproxima' },
   { value: 'afasta', label: 'Afasta e revela' },
   { value: 'lateral', label: 'Desliza de lado' },
@@ -44,7 +47,14 @@ export const moves = [
   { value: 'entra', label: 'Entra em cena' },
   { value: 'sai', label: 'Sai de cena' },
   { value: 'corre', label: 'Entra correndo' },
-  { value: 'anda', label: 'Anda' },
+  { value: 'anda', label: 'Atravessa a cena' },
+  { value: 'segura', label: 'Segura um objeto' },
+  { value: 'entrega', label: 'Entrega um objeto' },
+  { value: 'encaixa', label: 'Encaixa um objeto' },
+  { value: 'martela', label: 'Martela' },
+  { value: 'morde', label: 'Morde' },
+  { value: 'cheira', label: 'Cheira' },
+  { value: 'agacha', label: 'Agacha' },
   { value: 'pula', label: 'Pula' },
   { value: 'danca', label: 'Dança' },
   { value: 'comemora', label: 'Comemora' },
@@ -197,7 +207,7 @@ export function instruction(s: Series, i: number) {
     brief(s, i) +
     '\nEscreva de 6 a 10 cenas curtas: gancho imediato, conflito, virada e suspense. Mude de lugar quando a história pedir. ' +
     'Em line, só a fala curta em português brasileiro, sem prefixo, ou vazio para silêncio. Em who, o nome de quem fala ou N para narrador. ' +
-    'Em cast, os nomes de quem aparece (até 4). Em place, descreva o lugar com objetos, cores, hora e clima, ou deixe vazio se for o mesmo da cena anterior. ' +
+    'Em cast, os nomes de quem aparece (até 4); se quem fala não estiver em cast, só a voz é ouvida. Em place, descreva o lugar com objetos, cores, hora e clima, ou deixe vazio se for o mesmo da cena anterior. ' +
     'Em action, a ação visível em uma frase com o nome do personagem. ' +
     [
       ['camera', cameras],
@@ -323,7 +333,9 @@ export function writeScript(s: Series, e: Episode) {
     rows.push('')
     if (here || action) rows.push([here && `[${here}]`, action].filter(Boolean).join(' '))
     const mood = label(moods, c.mood)
-    if (c.line.trim()) rows.push((c.who ?? '') + (mood && c.who !== 'N' ? ` (${mood})` : '') + ': ' + flat(c.line))
+    const off = !!c.who && c.who !== 'N' && !!c.cast?.length && !c.cast.includes(c.who)
+    const hint = c.who === 'N' ? '' : [mood, off && 'narrando'].filter(Boolean).join(', ')
+    if (c.line.trim()) rows.push((c.who ?? '') + (hint && ` (${hint})`) + ': ' + flat(c.line))
     place = here || place
     open = !c.line.trim()
   }

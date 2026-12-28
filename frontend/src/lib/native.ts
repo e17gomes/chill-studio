@@ -11,7 +11,7 @@ export async function api<T=unknown>(route:string,body?:unknown):Promise<T>{
  const file=body.get('file')
  const form=Object.fromEntries([...body.entries()].filter(([k])=>k!=='file'))
  if(!(file instanceof File))return native({route,form})
- const destino=route==='/criar'?'cortes':'diretor'
+ const destino=route==='/criar'?'cortes':route==='/api/diretor/narracao'?'narracao':'diretor'
  const token=await command<string>('iniciar',{destino,tamanho:file.size,nome:file.name})
  try {
    const step=1024*1024

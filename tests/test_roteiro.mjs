@@ -4,6 +4,11 @@ import { execFileSync } from 'node:child_process'
 import { guess, looksJson, onlyIdea, readJson, readScript, restyle, series, visual, writeScript } from '../frontend/src/features/creations/directorPlan.ts'
 
 assert.deepEqual(series().actors, [])
+{ // Quem fala fora da cena volta do texto como "narrando"
+  const s = { ...series(), actors: [{ name: 'Lia', look: 'gata', voice: '' }, { name: 'Zé', look: 'urso', voice: '' }] }
+  const text = writeScript(s, { title: 'T', idea: '', memory: '', scenes: [{ place: 'Praia', action: 'Zé pula.', who: 'Lia', cast: ['Zé'], line: 'Oi', seconds: 0 }] })
+  if (text) assert.match(text, /Lia \(narrando\): Oi/)
+}
 for (const [text, want] of [
   ['Quero em 2D', '2d'], ['novela em 3d', '3d'], ['não quero 2D, faz 3D', '3d'], ['2D, não 3D', '2d'],
   ['não é 3D', '2d'], ['sem ser em 2d', '3d'], ['Desenho animado de gatos', '2d'], ['Lia corre', undefined],
