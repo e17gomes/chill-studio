@@ -47,10 +47,10 @@ def install(app,base,pool):
         return dict(partes=roteiro.ler_partes(roteiro.json_de(gemini.escrever(gemini.chave(base),x['pedido']))),estrutura=x['estrutura'],fontes=x['fontes'])
 
     def seriar(partes):
-        """Numera a série também no título, que é o que aparece no perfil."""
+        """Numera o título da parte 2 em diante. O da primeira não avisa que há continuação."""
         n=len(partes);out=[]
         for k,r in enumerate(partes,1):
-            if n>1 and f'parte {k}' not in r['titulo'].lower():r=dict(r,titulo=f"{r['titulo'][:88]} | Parte {k}")
+            if k>1 and f'parte {k}' not in r['titulo'].lower():r=dict(r,titulo=f"{r['titulo'][:88]} | Parte {k}")
             out.append(dict(roteiro=r,parte=k,total=n))
         return out
 

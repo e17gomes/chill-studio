@@ -40,7 +40,7 @@ class Tempo(unittest.TestCase):
     def test_letreiros_prometem_so_a_parte_que_existe(self):
         rot=dict(ROTEIRO,chamada='Três sumiram',cta='Siga para ver');ini={0:0,1:3,4:20}
         fala=lambda parte,total,**k:[x[2] for x in montagem.tarjas(dict(roteiro=dict(rot,**k),parte=parte,total=total),[],ini,24)]
-        self.assertEqual(fala(1,2),['Três sumiram','Parte 1 de 2','Parte 2 no perfil']);self.assertEqual(fala(2,2)[-1],'Siga o canal')
+        self.assertEqual(fala(1,2),['Três sumiram','Parte 2 no perfil']);self.assertEqual(fala(2,2)[-1],'Siga o canal')
         self.assertEqual([montagem.quebra(s) for s in ('3 sumiram. 1 pista ficou.','Ele quebrou a única regra','{x}Oi')],['3 SUMIRAM.\\N1 PISTA FICOU.','ELE QUEBROU A\\NÚNICA REGRA','XOI'])
         self.assertEqual(fala(1,1,cta='Foi a onda?'),['Três sumiram','Qual a sua opinião?']);self.assertEqual(fala(1,1,cta='',chamada=''),[])
 
@@ -98,9 +98,9 @@ class Rotas(unittest.TestCase):
                      mock.patch.object(gemini,'escrever',return_value=json.dumps(dict(partes=[ROTEIRO]*2))):
                     self.assertEqual(self.c.post('/api/dark/lote',json=dict(self.op,partes=2,temas=[dict(tema='x',pesquisa='A')])).status_code,200)
                     _,p,_,escrever,_=self.pool.submit.call_args.args
-                    um=escrever(json.loads((p/'dark.json').read_text(encoding='utf8')));self.assertEqual((um['parte'],um['total'],um['roteiro']['titulo']),(1,2,'Teste | Parte 1'))
+                    um=escrever(json.loads((p/'dark.json').read_text(encoding='utf8')));self.assertEqual((um['parte'],um['total'],um['roteiro']['titulo']),(1,2,'Teste'))
             nomes=sorted((x/'nome').read_text(encoding='utf8') for x in set((self.base/'projetos').iterdir())-antes)
-            self.assertEqual(nomes,['Teste | Parte 2','x'] if lote else ['Teste | Parte 1','Teste | Parte 2'])
+            self.assertEqual(nomes,['Teste | Parte 2','x'] if lote else ['Teste','Teste | Parte 2'])
 
     def test_sem_chave_explica_e_nao_enfileira(self):
         for rota,extra in (('gerar',dict(imagens='ia',tema='x',partes=[ROTEIRO])),('gerar',dict(voz='gemini',tema='x',partes=[ROTEIRO])),('lote',dict(temas=[dict(tema='x')])),('temas',{})):

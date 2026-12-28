@@ -81,6 +81,7 @@ Série: conte em {partes} partes, um vídeo de {segundos} segundos cada, publica
 - Cada parte se sustenta sozinha: responde a pergunta do próprio gancho e entrega algo que valeu o tempo.
 - Toda parte, menos a última, revela perto do fim um fato novo que abre uma pergunta MAIOR, e para antes de responder. O "cta" dela diz qual pergunta a próxima parte responde, com o detalhe concreto. Nada de "parte 2 em breve" sem dizer o quê.
 - Da parte 2 em diante, o gancho funciona para quem não viu a anterior, e a cena 2 situa a história em uma frase.
+- Título, chamada, descrição e falas da parte 1 nunca dizem que é uma série; só o "cta" revela. Nenhuma parte fala o próprio número.
 - A pergunta aberta é respondida logo na primeira metade da parte seguinte. Só a última usa este fechamento: {CTAS[cta] or 'sem cta.'}
 """ if partes>1 else ''
     fecho=CTAS[cta]

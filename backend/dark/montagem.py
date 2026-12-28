@@ -178,11 +178,10 @@ def movimento(tipo,n):
     return f"zoompan=z='{z}':x='(iw-iw/zoom)*({x})':y='(ih-ih/zoom)*({y})':d={n}:s={W}x{H}:fps={FPS}"
 
 def tarjas(ped,ditas,inicio,fim):
-    """[(início, fim, texto)] dos letreiros: a chamada do gancho, a parte da série e o fechamento."""
+    """[(início, fim, texto)] dos letreiros: a chamada do gancho e o fechamento. A continuação só aparece no fim: antes, ela avisa que a história não acaba ali."""
     rot=ped['roteiro'];n=len(rot['cenas']);parte,total=ped.get('parte') or 1,ped.get('total') or 1
     ate=min(max(2.6,min(4,inicio.get(1,3))),fim);out=[]
     if rot.get('chamada'):out.append((0,ate,rot['chamada']))
-    if total>1:out.append((ate+.1 if rot.get('chamada') else 0,ate+2.6,f'Parte {parte} de {total}'))
     if rot.get('cta') and (texto:=f'Parte {parte+1} no perfil' if parte<total else 'Qual a sua opinião?' if '?' in rot['cta'] else 'Siga o canal' if re.search(r'\bsig\w+',rot['cta'],re.I) else ''):out.append((inicio[n],fim,texto))
     return out
 
