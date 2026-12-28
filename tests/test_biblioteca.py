@@ -11,6 +11,7 @@ window.word=(i,inicio,original)=>({i,inicio,fim:inicio+.4,original,texto:origina
 window.projects=[['a','Corte A'],['b','Corte B']].map(([id,nome])=>({id,nome,tipo:'corte',estado:'Processando',msg:'',bytes:0,clips:[]}));
 window.review={itens:[1,2,3].map(id=>({id,start:id*40,end:id*40+30,score:9-id,reason:'pergunta',selected:id<3,framing:[],fala:'fala '+id,aviso:'',repetido:[],chave:'k'+id})),
  janela:[0,600],fonte:true,erro:'',entrevista:true,contexto:8};
+window.trash=[];
 window.contas=[{id:'a',nome:'Loja'},{id:'b',nome:'Clube'}];
 const post=(id,rede)=>({id,rede,arquivo:'v.mp4',nicho:'chill',titulo:'Título '+rede,texto:'Texto '+rede+'\\n\\n#'+rede,quando:'2099-01-1'+(rede==='tiktok'?1:2)+'T18:00',ia:false,infantil:false,tagsAuto:false});
 window.__TAURI_INTERNALS__={convertFileSrc:p=>p,transformCallback:cb=>{window['_'+ ++n]=cb;return n},invoke:async(cmd,args)=>{
@@ -26,6 +27,10 @@ window.__TAURI_INTERNALS__={convertFileSrc:p=>p,transformCallback:cb=>{window['_
  if(route.startsWith('/conta/')){contas=contas.filter(c=>!route.includes('/'+c.id+'/'));return {ok:true}}
  if(route==='/api/agenda')return {connected:true,contas:structuredClone(contas),items:[post('t','tiktok'),post('y','youtube')],map:{'chill-tiktok':'ct','chill-youtube':'cy'},
   channels:[{id:'ct',service:'tiktok',name:'Conta T',conta:'a'},{id:'cy',service:'youtube',name:'Conta Y',conta:'b'}].filter(x=>contas.some(c=>c.id===x.conta))}
+ if(route.startsWith('/excluir/')){const id=route.split('/').at(-1);if(id===window.stuck)throw 'O projeto ainda está em processamento.'
+  const p=projects.find(p=>p.id===id);projects=projects.filter(x=>x!==p);trash.push({id:'t-'+id,nome:p?.nome??id,tipo:p?'Projeto':'Rascunho',data:'2026-12-28T12:00:00Z',p});return {id:'t-'+id}}
+ if(route==='/api/lixeira')return trash.map(({p,...x})=>x)
+ if(/^.(restaurar|apagar)./.test(route)){const x=trash.find(x=>route.endsWith('/'+x.id));trash=trash.filter(y=>y!==x);if(route.startsWith('/restaurar/')&&x.p)projects.push(x.p);return {ok:true}}
  if(route==='/api/agenda/conferir')return {duplicados:window.repeated||[]}
  return route.startsWith('/midia/')||route.startsWith('/video/')?'about:blank':{}}}'''
 
@@ -160,6 +165,50 @@ with sync_playwright() as pw:
     modal.get_by_role('button', name='Remover conta').click()
     expect(donos).to_have_count(2)
     assert count(page, '/conta/a/remover') == 1
+    assert not page.errors, page.errors
+
+    # Apagar em lote: só o marcado e visível sai; falha não para o resto; a lixeira também aceita vários.
+    page = open_page()
+    page.evaluate("projects=['a','b','c','d'].map(id=>({id,nome:'Corte '+id.toUpperCase(),tipo:'corte',estado:id==='d'?'Processando':'Pronto',msg:'',bytes:0,clips:[]}))")
+    page.evaluate("emit({id:'zz',estado:'Pronto',msg:''})")
+    page.clock.run_for(65000)
+    rows = page.locator('.folderRow')
+    expect(rows).to_have_count(4)
+    expect(page.get_by_label('Selecionar Corte D')).to_have_count(0)  # em andamento não se apaga
+    modal = page.get_by_role('alertdialog')
+    page.get_by_label('Selecionar todos').check()
+    expect(page.get_by_text('3 de 3 selecionados')).to_be_visible()
+    if len(sys.argv) > 1: page.screenshot(path=sys.argv[1] + '/lote.png')
+    page.get_by_label('Buscar projeto ou vídeo').fill('Corte A')
+    page.get_by_role('button', name='Excluir selecionados').click()
+    expect(modal).to_contain_text('1 projeto')
+    modal.get_by_role('button', name='Cancelar').click()
+    assert page.evaluate('trash.length') == 0
+    page.get_by_role('button', name='Limpar busca').click()
+    page.evaluate("window.stuck='b'")
+    page.get_by_role('button', name='Excluir selecionados').click()
+    expect(modal).to_contain_text('3 projetos')
+    expect(modal).to_contain_text('Corte B')
+    modal.get_by_role('button', name='Mover para a lixeira').click()
+    page.get_by_text('2 de 3 concluídos').wait_for()
+    expect(rows).to_have_count(2)
+    page.get_by_role('link', name='Lixeira').click()
+    page.get_by_label('Selecionar Corte A').check()
+    page.get_by_role('button', name='Restaurar selecionados').click()
+    expect(page.get_by_label('Selecionar Corte A')).to_have_count(0)
+    page.get_by_label('Selecionar todos').check()
+    if len(sys.argv) > 1: page.screenshot(path=sys.argv[1] + '/lixeira.png')
+    page.get_by_role('button', name='Apagar selecionados').click()
+    expect(modal).to_contain_text('não pode ser desfeita')
+    modal.get_by_role('button', name='Apagar definitivamente').click()
+    page.get_by_text('Lixeira vazia').wait_for()
+    assert page.evaluate("calls.filter(c=>c.route.startsWith('/apagar/')).map(c=>[c.route,c.body.confirmar])") == [['/apagar/t-c', 't-c']]
+    page.get_by_role('link', name='Publicar').click()
+    page.get_by_label('Selecionar todos').check()
+    page.get_by_role('button', name='Excluir selecionados').click()
+    expect(modal).to_contain_text('2 rascunhos')
+    modal.get_by_role('button', name='Mover para a lixeira').click()
+    page.get_by_text('2 itens movidos para a lixeira.').wait_for()
     assert not page.errors, page.errors
 
     # Canal de eventos indisponível: consulta a cada 3 s, como era antes.

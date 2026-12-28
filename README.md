@@ -184,7 +184,7 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 
 ## Dados e backup
 
-**Meus vídeos** é a tela inicial e separa **Todos**, **Cortes** e **Episódios**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente.
+**Meus vídeos** é a tela inicial e separa **Todos**, **Cortes** e **Episódios**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente. Para mexer em vários de uma vez, marque as caixas em **Meus vídeos**, **Publicar** ou **Lixeira**. Só o que está marcado e visível na tela é afetado.
 
 - Excluir um vídeo move o MP4 e a legenda associada para a lixeira. Excluir um projeto move a pasta inteira, incluindo a cópia local da fonte quando houver.
 - Excluir um rascunho afeta aquele destino. Outra cópia da mídia pode continuar na fila ou na biblioteca.

@@ -5,6 +5,7 @@ import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import {ask} from '../../components/Confirmation'
 import {api} from '../../lib/native'
+import { discardMany } from '../../lib/api'
 import { Link } from '@tanstack/react-router'
 import {Media} from '../../components/Media'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
@@ -897,6 +898,19 @@ export default function Agenda() {
               <span>
                 Distribuir horários só preenche os rascunhos, com o mesmo horário em todas as redes. Nada é enviado.
               </span>
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() =>
+                  void discardMany(
+                    selecionados.map((i) => '/excluir/rascunho/' + encodeURIComponent(i.id)),
+                    `Mover ${selecionados.length === 1 ? '1 rascunho' : selecionados.length + ' rascunhos'} para a lixeira? Alterações não salvas nesses rascunhos serão perdidas.`,
+                  )
+                }
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                Excluir selecionados
+              </Button>
             </footer>
           </form>
           )}
