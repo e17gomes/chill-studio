@@ -9,6 +9,14 @@ export const client = new QueryClient({
 export function error(e: unknown) {
   toast.error(e instanceof Error ? e.message : 'Falha na operação.')
 }
+export async function copy(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success('Copiado.')
+  } catch {
+    await ask('Selecione o texto e pressione Ctrl+C.', 'Copiar', value)
+  }
+}
 /** Avisa na hora do clique; o mesmo aviso vira confirmação, ou sai de cena para o erro aparecer. */
 export async function starting(action: () => Promise<unknown>, done = 'Começou! Acompanhe em Meus vídeos.') {
   const id = toast.loading('Enviando para a fila…')

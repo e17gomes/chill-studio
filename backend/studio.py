@@ -11,6 +11,7 @@ from backend.cortes import capas, editor_legendas, revisao
 from backend.cortes.ajustes import options
 from backend.cortes.legendas_post import copy_for, shorten
 from backend.criacoes import diretor
+from backend.dark import rotas as dark
 from backend.publicacao import agenda, publicar
 
 store=Catalog(base)
@@ -175,6 +176,7 @@ def queue(i,name):
 
 agenda.install(app,base,pool,clip)
 diretor.install(app,base,pool)
+dark.install(app,base,pool)
 lixeira.install(app,base,agenda.lock)
 armazenamento.install(app,base,agenda.lock,lambda:bool(pool.pending))
 for module in (editor_legendas,capas,revisao):module.install(app,base,pool,store,agenda.lock)

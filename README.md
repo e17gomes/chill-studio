@@ -91,6 +91,7 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
 | Com roteiro | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
+| Canal dark | Fazer vídeos narrados, sem apresentador, para um nicho | Escolha o canal, o tema e revise o roteiro. O Studio pesquisa os fatos, busca ou gera as imagens, narra, legenda e compõe a trilha. |
 | Diálogo rápido | Produzir animações com duplas prontas | Escolha o visual, a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
 
 O **Diálogo rápido** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
@@ -119,6 +120,18 @@ A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com u
 - **Bichos:** ficam em pé como gente. Escreva "de quatro patas" na aparência para que andem como bichos.
 - **Só a voz:** se quem fala não estiver marcado em quem aparece, ou se a ação disser "Mia narrando", só a voz é ouvida.
 
+### Canal dark
+
+Cada canal é uma **skill**: um JSON com público, tom, estruturas de roteiro, cuidados, cor, voz e trilha. O Studio traz oito e aceita outras, coladas ou criadas pela IA. **Copiar skill** exporta a atual. As suas e o histórico de temas ficam em `dark.json`.
+
+- **Fatos:** vêm do artigo da Wikipédia informado. Artigo com outro título é recusado, para não misturar histórias. As fontes seguem na descrição.
+- **Roteiro:** com a chave do Gemini, o Studio sugere temas, escreve e produz em lote. Sem ela, copie o pedido para outra IA e cole a resposta. O pedido troca a estrutura a cada vídeo e lista os títulos já feitos.
+- **Imagens:** fotos em domínio público, CC0 ou CC BY dos artigos da Wikipédia, com o Openverse de reserva (poucas buscas por dia sem cadastro). Com a chave do Gemini ou da fal, também imagens geradas, com o gasto estimado antes.
+- **Voz:** Gemini, voz online da Microsoft (`edge-tts`, sem garantia de disponibilidade) ou voz local, que exige o módulo Animação e vozes.
+- **Trilha:** composta pelo FFmpeg na hora, sem música de terceiros.
+
+Assista antes de publicar: a IA erra, e plataformas podem não monetizar vídeos genéricos ou repetitivos.
+
 ### Narração pronta
 
 Cada cena usa a voz local do personagem. Em **Usar outra narração**, você pode importar um WAV ou MP3 de até 30 MB e 2 minutos ou gerar a fala com a voz Antônio. O áudio toca com a legenda no tempo do episódio e aceita pausas antes e depois.
@@ -132,7 +145,7 @@ O campo **Roteiro** aceita um roteiro, só a ideia ou a resposta em JSON de outr
 - **Transformar em cenas** converte o texto na série, no elenco e nas cenas, sem configurar um provedor.
 - **Importar JSON** aparece quando você cola um JSON com a série inteira (elenco, episódios e cenas) ou um episódio. **Copiar gabarito para IA** copia um texto com o formato, os limites e o vocabulário do Studio: cole em qualquer LLM, escreva sua ideia no topo e traga a resposta. O conteúdo sai de [gabarito.py](backend/criacoes/gabarito.py).
 - **Escrever com IA** cria as cenas a partir da ideia. Usa o OpenCode e aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor, que pode recusar o uso gratuito fora do próprio OpenCode.
-- **Escrever com Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
+- **Escrever com Gemini** usa a chave salva em **Canal dark** ou a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
 Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela bandeja e abra novamente. Evite incluir informações privadas nos textos enviados a serviços externos.
 
@@ -200,6 +213,8 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 | `studio.sqlite3` | Catálogo de projetos e documentos sincronizados com os arquivos locais |
 | `canais.json` e `contas.json` | Mapeamentos da interface e configuração do publicador independente |
 | `buffer.dpapi` | Chaves das contas do Buffer protegidas pelo Windows para o perfil de origem |
+| `gemini.dpapi` | Chave do Gemini protegida pelo Windows para o perfil de origem |
+| `dark.json` | Skills próprias e histórico de temas do Canal dark |
 
 Para fazer backup, aguarde os trabalhos terminarem, escolha **Sair** na bandeja e copie os diretórios e arquivos da tabela para um local protegido. Preserve os JSONs junto com os bancos. Em outro perfil do Windows, prepare-se para reconectar a conta do Buffer. Favoritos e preferências visuais usam o armazenamento local do WebView2.
 
@@ -232,6 +247,7 @@ O motor Python inicia sob demanda. A cada 15 segundos o desktop verifica se pass
 | [backend/desktop](backend/desktop/) | Transporte, transferências e instalação dos pacotes |
 | [backend/studio.py](backend/studio.py), [backend/cortes](backend/cortes/) e [clipsmith](clipsmith/) | Aplicação Flask, projetos, parâmetros e execução dos cortes |
 | [backend/criacoes](backend/criacoes/) e [motor](motor/) | Planejamento, montagem, animação e vozes |
+| [backend/dark](backend/dark/) | Canal dark: skills, pesquisa, imagens, trilha e montagem |
 | [backend/publicacao](backend/publicacao/) | Agenda e envio ao Buffer |
 | [backend/biblioteca](backend/biblioteca/) | Catálogo SQLite e lixeira |
 | [backend/web](backend/web/) e [legado](legado/) | Modo navegador, interface HTML e renderizador 2D anteriores ao desktop |

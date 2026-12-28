@@ -30,8 +30,9 @@ const tones: Record<string, string> = {
 }
 const cutSteps=[['download','Baixando'],['loudness','Analisando áudio'],['transcribe','Transcrevendo'],['signals','Escolhendo trechos'],['render','Renderizando'],['qa','Verificando']]
 const creationSteps=[['Carregando vozes','Preparando falas'],['Renderizando em 3D','Renderizando animação'],['Adicionando legendas','Sincronizando legendas']]
+const darkSteps=[['Escrevendo roteiro','Roteiro'],['Gravando narração','Narração'],['Buscando imagens','Imagens'],['Montando plano','Montagem'],['Adicionando legendas','Legendas e trilha']]
 function progress(p: Project) {
-  const sequence = p.tipo === 'criacao' ? creationSteps : cutSteps
+  const sequence = p.tipo !== 'criacao' ? cutSteps : darkSteps.some(([key]) => p.estado.includes(key)) ? darkSteps : creationSteps
   const found = p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
   const at = sequence.findIndex(([key]) => (p.tipo === 'criacao' ? p.estado.includes(key) : found?.[1] === key))
   return {
