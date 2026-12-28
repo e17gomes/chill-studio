@@ -37,6 +37,8 @@ def run(base):
                 assert p.locator('#posts article').count()==2
                 tik=p.locator('#posts article').filter(has_text='TikTok')
                 desc=tik.locator('textarea')
+                assert '#AnimacaoInfantil' in desc.input_value() # o Diálogo rápido nasce como infantil
+                tik.locator('select').select_option('novelas')
                 assert '#ParaVoce' in desc.input_value() and '#NovelaDeFrutas' in desc.input_value()
                 assert '#Shorts' in p.locator('#posts article').filter(has_text='YouTube').locator('textarea').input_value()
                 desc.fill('Minha descrição #Teste\n'+desc.input_value())

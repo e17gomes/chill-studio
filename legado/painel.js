@@ -88,7 +88,7 @@ $('sample').onclick=()=>{
 }
 $('creator').onsubmit=async e=>{
  e.preventDefault();e.submitter.disabled=true
- try{await api('/episodio',{titulo:$('title').value,script:$('script').value,nicho:$('theme').value});toast('Episódio adicionado à biblioteca.');refresh()}
+ try{await api('/episodio',{titulo:$('title').value,script:$('script').value,nicho:$('theme').value,dupla:'amigos'});toast('Episódio adicionado à biblioteca.');refresh()}
  catch(err){toast(err.message)}finally{e.submitter.disabled=false}
 }
 let mapDirty=false,savedMap={}
@@ -104,7 +104,7 @@ for(const k of Object.keys(networks))document.querySelector('.cols .'+k).insertA
 function showKey(open){
  $('keybox').hidden=!open
  $('toggleKey').setAttribute('aria-expanded',String(open))
- $('toggleKey').textContent=open?'Cancelar':'Trocar chave'
+ $('toggleKey').textContent=open?'Cancelar':'Adicionar outra conta'
  if(!open)$('key').value=''
 }
 $('toggleKey').onclick=()=>{showKey($('keybox').hidden);if(!$('keybox').hidden)$('key').focus()}
@@ -113,7 +113,7 @@ async function syncChannels(useKey){
  const key=useKey?$('key').value.trim():''
  if(useKey&&!key){$('key').focus();return toast('Cole sua chave do Buffer para continuar.')}
  if(mapDirty&&!confirm('Atualizar os canais e descartar as alterações não salvas?'))return
- if(useKey&&!$('toggleKey').hidden&&!confirm('Substituir a chave atual? Perfis ausentes na nova conta perderão o vínculo local.'))return
+ if(useKey&&!$('toggleKey').hidden&&!confirm('Adicionar esta conta do Buffer? As contas já conectadas continuam. Para trocar uma chave ou remover uma conta, use a tela Contas do Studio.'))return
  const previous=$('connection').textContent
  $('connection').textContent='Buscando canais no Buffer…'
  $('contas').inert=true
