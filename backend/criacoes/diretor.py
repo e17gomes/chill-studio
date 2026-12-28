@@ -38,7 +38,7 @@ def opencode_script(model,prompt):
                 if event.get('type')=='error':
                     error=event.get('error') or {}
                     if error.get('status')==429 or error.get('type')=='provider.free-limit':
-                        return {'error':'Cota gratuita do OpenCode esgotada. Tente mais tarde ou use o modelo local.'},429
+                        return {'error':'A IA gratuita do OpenCode recusou o pedido: o limite de uso acabou ou ela pede assinatura. Tente mais tarde ou use o ChatGPT com “Copiar pedido deste episódio”.'},429
                     return {'error':'OpenCode não conseguiu gerar o roteiro. Verifique o modelo escolhido.'},502
                 if event.get('type')=='text':chunks.append(event['part']['text'])
             if result.returncode or not chunks:return {'error':'OpenCode não retornou texto. Tente outro modelo gratuito.'},502

@@ -26,7 +26,7 @@ def handle(q,tmp):
         if pending:return {'error':'Aguarde o processamento terminar.'}
         return modules.install(q['body']['id'],q['body'].get('source',''))
     if modules.packs.exists() and (missing:=modules.missing(route)):
-        return {'error':'Abra Módulos e instale: '+', '.join(missing)}
+        return {'error':'Abra Ajustes e instale: '+', '.join(missing)}
     token=q.get('token','')
     file=None
     if token and re.fullmatch('[a-f0-9]{32}',token):
