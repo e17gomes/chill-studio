@@ -1,6 +1,8 @@
 """Transforma descrições em português no desenho que o palco 3D monta. Tudo local, sem IA."""
 import re, unicodedata, zlib
 
+VISUAIS=('2d','3d','roblox','minecraft')
+
 def norm(text):
     text=unicodedata.normalize('NFD',str(text or '').lower())
     return ''.join(c for c in text if unicodedata.category(c)!='Mn')

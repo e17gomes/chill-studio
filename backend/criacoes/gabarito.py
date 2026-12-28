@@ -26,7 +26,7 @@ def lista(*tabelas):return ', '.join(FRASES.get(k,k) for t in tabelas for k in t
 def texto():
     return f"""MINHA IDEIA (escreva aqui antes de enviar para a IA)
 História:
-Visual (2D ou 3D):
+Visual (2D, 3D, Roblox ou Minecraft):
 Público (infantil ou novela):
 Quantos episódios:
 
@@ -44,7 +44,7 @@ COMO ESCREVER
 
 CAMPOS DA SÉRIE
 - series: nome da série, até 60 caracteres.
-- visual: "2d" (desenho com contorno) ou "3d".
+- visual: "2d" (desenho com contorno), "3d", "roblox" (bonecos de blocos de plástico) ou "minecraft" (mundo de cubos em pixels).
 - kind: "animacoes" (infantil) ou "novelas" (adulto).
 - actors: de 1 a 20 personagens.
   - name: até 40 caracteres.

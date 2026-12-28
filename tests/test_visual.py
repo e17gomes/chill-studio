@@ -75,16 +75,18 @@ class Visual(unittest.TestCase):
         self.assertEqual((len(places),places[0]['luz']),(1,'penumbra'))
 
     @unittest.skipUnless(list(palco.base.glob('Godot*console.exe')),'sem o Godot')
-    def test_desenho_2d(self):
-        # O palco desenha todo o vocabulário em 2D; quadro() acusa qualquer erro do Godot.
+    def test_vocabulario_desenhado(self):
+        # O palco desenha todo o vocabulário em cada estilo; quadro() acusa qualquer erro do Godot.
         roda=lambda items,i:list(items)[i%len(items)]
         elenco=[dict(personagem(dict(name=f'P{i}',look='')),especie=e,fruta=e in visual.FRUTAS,cabelo=roda(visual.CABELOS,i),roupa=roda([*visual.ROUPAS,'nenhum'],i),
             bloco=i%9==8,acessorios=[dict(tipo=roda(visual.ACESSORIOS,k),cor='dd2540') for k in (i,i+9)]) for i,e in enumerate(['humano',*visual.ESPECIES])]
-        def cena(i):
+        def cena(estilo,i,onde='sala'):
             fala=dict(lugar=0,who=0,line='Oi',cast=[0,1,2,3],camera='',inicio=0,fim=4,start=0,end=4,cues=[dict(start=0,end=4,value='XABCDEFG'[i//4%8])],
                 moves={str(k):roda(visual.ACOES,i+k) for k in range(4)},moods={str(k):roda(visual.EMOCOES,i+k) for k in range(4)})
-            return palco.quadro(dict(visual='2d',elenco=[roda(elenco,i+k) for k in range(4)],lugares=[lugar('sala')],quadro=1.1,lines=[fala]))
+            return palco.quadro(dict(visual=estilo,elenco=[roda(elenco,i+k) for k in range(4)],lugares=[lugar(onde)],quadro=1.1,lines=[fala]))
         with ThreadPoolExecutor(3) as ex:
-            for foto in ex.map(cena,range(0,len(elenco),4)):self.assertEqual(foto[:2],b'\xff\xd8')
+            provas=[(e,i) for e in ('2d','roblox','minecraft') for i in range(0,len(elenco),4)]
+            provas+=[(e,0,onde) for e in ('roblox','minecraft') for onde in visual.LUGARES]
+            for foto in ex.map(lambda p:cena(*p),provas):self.assertEqual(foto[:2],b'\xff\xd8')
 
 if __name__=='__main__':unittest.main()

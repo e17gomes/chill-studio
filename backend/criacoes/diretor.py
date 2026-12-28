@@ -99,7 +99,7 @@ def assemble(p,media,scenes,subs):
 def montar_palco(j):
     """Valida elenco e cenas e devolve tudo resolvido para o palco."""
     actors,scenes=j.get('actors'),j.get('scenes')
-    if j.get('visual') not in (None,'2d','3d'):abort(400)
+    if j.get('visual') not in (None,*visual.VISUAIS):abort(400)
     if not isinstance(actors,list) or not 1<=len(actors)<=20 or not isinstance(scenes,list) or not 1<=len(scenes)<=100:abort(400)
     def text(v,limit):return v is None or isinstance(v,str) and len(v)<=limit
     for a in actors:

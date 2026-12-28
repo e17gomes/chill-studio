@@ -1,7 +1,7 @@
 extends Node3D
 # Palco montado a partir das descrições: elenco, lugares e cenas vêm prontos no palco.json.
-const SLOTS = [[0.0], [-1.08, 1.08], [-1.75, 0.0, 1.75], [-2.4, -.8, .8, 2.4]]
-const WIDE = [9.6, 11.8, 15.2, 19.5]
+var slots := [[0.0], [-1.08, 1.08], [-1.75, 0.0, 1.75], [-2.4, -.8, .8, 2.4]]
+var span := [9.6, 11.8, 15.2, 19.5]
 const FADE = .22
 const Desenho = preload("res://desenho.gd")
 var data: Dictionary
@@ -509,13 +509,9 @@ func set_place(index: int):
     sun.light_color = Color("b4c7ff") if night else Color("ffb27a") if p.luz == "tarde" else Color("ffd9a8") if dim else Color("fff4df")
     # Sem luz no 2D, a hora do dia vem de um véu de cor sobre o desenho.
     veil.color = Color(0, 0, 0, 0) if not flat else Color(.05, .08, .32, .3) if night or dim else Color(1, .45, .2, .12) if p.luz == "tarde" else Color(0, 0, 0, 0)
-    shape(place, "box", Vector3(0, -.15, 19 if flat else 0), Vector3(44, .3, 62 if flat else 34), floor_color.to_html(false))
+    ground(p, floor_color)
     if p.interior:
-        shape(place, "box", Vector3(0, 6, -3.9), Vector3(44, 14, .3), sky.to_html(false))
-        if p.nome != "caverna":
-            shape(place, "box", Vector3(0, .22, -3.7), Vector3(44, .44, .14), sky.lightened(.3).to_html(false))
-            for k in range(-9, 10):
-                shape(place, "box", Vector3(k * 1.25, 6, -3.74), Vector3(.05, 12, .02), sky.darkened(.07).to_html(false))
+        wall(p, sky)
     var on_floor := [-2.15, 2.15, 0.0, -1.1, 1.1, -3.3, 3.3]
     var on_wall := [0.0, -1.75, 1.75, -3.4, 3.4]
     var outside := [-1.9, 1.9, 0.0, -3.4, 3.4]
@@ -536,6 +532,16 @@ func set_place(index: int):
             scenery(kind, item.cor, night, p.interior)
     for kind in p.clima:
         fall(kind)
+
+func ground(_p: Dictionary, c: Color):
+    shape(place, "box", Vector3(0, -.15, 19 if flat else 0), Vector3(44, .3, 62 if flat else 34), c.to_html(false))
+
+func wall(p: Dictionary, c: Color):
+    shape(place, "box", Vector3(0, 6, -3.9), Vector3(44, 14, .3), c.to_html(false))
+    if p.nome != "caverna":
+        shape(place, "box", Vector3(0, .22, -3.7), Vector3(44, .44, .14), c.lightened(.3).to_html(false))
+        for k in range(-9, 10):
+            shape(place, "box", Vector3(k * 1.25, 6, -3.74), Vector3(.05, 12, .02), c.darkened(.07).to_html(false))
 
 func has(c: String, fallback: String) -> String:
     return c if c != "" else fallback
@@ -882,11 +888,11 @@ func pose(t: float):
             a.doll.z_index = 1 if i == int(c.who) else 0
         if spot < 0:
             continue
-        var goal: float = SLOTS[here.size() - 1][spot]
+        var goal: float = slots[here.size() - 1][spot]
         var start := goal
         for k in range(before.size()):
             if int(before[k]) == i:
-                start = SLOTS[before.size() - 1][k]
+                start = slots[before.size() - 1][k]
         act(a, i, spot, here.size(), lerpf(start, goal, ease_out(e / .6)), e, left, c, t, key if i == int(c.who) else "X")
         if i == int(c.who):
             focus = Vector3(goal, 2.34 * a.tall, 0)
@@ -1021,7 +1027,7 @@ func expression(f: Dictionary, mood: String, key: String, t: float, i: int):
 func shoot(kind: String, count: int, focus: Vector3, single_focus: bool, e: float, length: float):
     var u := clampf(e / maxf(length, .1), 0, 1)
     var s := u * u * (3 - 2 * u)
-    var wide: float = WIDE[count - 1]
+    var wide: float = span[count - 1]
     var middle := Vector3(0, 2.0 + .09 * (wide - 9), 0)
     var tight := focus + Vector3(0, -.28, 0) if single_focus else Vector3(0, 2.05, 0)
     var near := 6.4 if single_focus else wide * .72

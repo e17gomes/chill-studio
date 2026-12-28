@@ -41,7 +41,7 @@ def install(app,base,pool,clip):
         if not lines or len(lines)>100 or len(j['script'])>10000 or not 0<len(j['titulo'].strip())<=36:abort(400)
         voices=tuple(g+str(n) for g in 'FM' for n in range(1,6))
         if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','M2') not in voices: abort(400)
-        if j.get('dupla') not in rapido.DUPLAS: abort(400)
+        if j.get('dupla') not in rapido.DUPLAS or j.get('visual','2d') not in rapido.VISUAIS: abort(400)
         if j.get('cenario','auto') not in ('auto',*rapido.LUGARES): abort(400)
         plan=j.get('scenePlan')
         if plan is not None and (not isinstance(plan,list) or len(plan)!=len(list(parts(j))) or any(x not in rapido.LUGARES for x in plan)): abort(400)
@@ -52,7 +52,7 @@ def install(app,base,pool,clip):
         p.mkdir()
         cast,places,scenes=rapido.montar(list(parts(j)),j['dupla'],j.get('cenario','auto'),plan)
         save(p/'roteiro.json',dict(titulo=j['titulo'],nicho='animacoes',script=j['script'],mode=j.get('mode','auto'),speed=j.get('speed',1),
-            subs=True,visual='2d',elenco=cast,lugares=places,cenas=scenes))
+            subs=True,visual=j.get('visual','2d'),elenco=cast,lugares=places,cenas=scenes))
         (p/'nome').write_text(j['titulo'],encoding='utf8')
         (p/'estado').write_text('Na fila')
         pool.submit(palco.render,p)

@@ -91,11 +91,11 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
 | Com roteiro | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
-| Diálogo rápido | Produzir desenhos 2D com duplas prontas | Escolha a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
+| Diálogo rápido | Produzir animações com duplas prontas | Escolha o visual, a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
 
 O **Diálogo rápido** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
 
-O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em 3D ou em desenho 2D, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
+O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em desenho 2D, 3D, estilo Roblox ou estilo Minecraft, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
 
 ```text
 Título: A lua sumiu
@@ -111,7 +111,7 @@ N: Ninguém dormiu naquela noite.
 
 Em **Gerar**, a imagem pode ser a animação do Studio, grátis, ou ter a primeira cena ou todas feitas pelo Kling. Nesse caso você usa a sua chave da [fal.ai](https://fal.ai/dashboard/keys), protegida pelo Windows, e paga direto a ela. O Studio mostra o gasto máximo antes, envia uma imagem e a descrição de cada cena e nunca passa desse valor. Se uma cena falhar, fica a animação do Studio.
 
-A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D" ou "3D" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
+A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D", "3D", "estilo Roblox" ou "estilo Minecraft" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
 
 `[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas, e a linha **Entendi** da prévia mostra o que foi lido.
 

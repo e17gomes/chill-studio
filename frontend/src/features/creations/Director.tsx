@@ -17,6 +17,7 @@ import {
   episode,
   guess,
   instruction,
+  looks,
   looksJson,
   moods,
   moves,
@@ -25,6 +26,7 @@ import {
   readScript,
   restyle,
   series,
+  tag,
   visual,
   writeScript,
   type Actor,
@@ -233,7 +235,7 @@ function Editor({ initial }: { initial: Book }) {
     const fresh = next.actors.filter((a) => !s.actors.some((b) => b.name.toLowerCase() === a.name.toLowerCase()))
     change({ ...found, episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)) })
     toast.message(
-      'Entendi: ' + visual(next).toUpperCase() + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
+      'Entendi: ' + tag(visual(next)) + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
         (fresh.length ? ' · personagens novos: ' + fresh.map((a) => a.name).join(', ') : ''),
     )
     reset()
@@ -245,7 +247,7 @@ function Editor({ initial }: { initial: Book }) {
       const { all: whole, name, visual: look, kind, actors, episodes } = readJson(text)
       if (whole) {
         if (actors.length > 20) throw new Error('Use até 20 personagens por série.')
-        const made: Series = { ...series(), name, style: look?.toUpperCase() ?? '', kind: kind ?? 'animacoes', actors, episodes }
+        const made: Series = { ...series(), name, style: tag(look ?? ''), kind: kind ?? 'animacoes', actors, episodes }
         // Série inteira nunca sobrescreve outra; só ocupa o lugar da atual se ela ainda está em branco.
         const blankNow = !s.name && !s.actors.length && s.episodes.every((v) => !v.scenes.length && !v.script && !v.idea)
         edit(blankNow ? all.map((v, i) => (i === index ? made : v)) : [...all, made], blankNow ? index : all.length, 0)
@@ -658,10 +660,7 @@ function Editor({ initial }: { initial: Book }) {
               <Choice
                 label="Visual da série"
                 value={visual(s)}
-                options={[
-                  { value: '3d', label: '3D' },
-                  { value: '2d', label: 'Desenho 2D' },
-                ]}
+                options={looks}
                 onValueChange={(v) => change({ style: restyle(s.style, v) })}
               />
             </label>
@@ -678,7 +677,7 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
           </div>
-          <small>Se o roteiro disser “2D infantil” ou “novela em 3D”, isso muda sozinho.</small>
+          <small>Se o roteiro disser “2D infantil” ou “estilo Minecraft”, isso muda sozinho.</small>
               <details>
                 <summary>Lembrar para os próximos episódios</summary>
                 <label>
@@ -868,7 +867,7 @@ function Editor({ initial }: { initial: Book }) {
             <h2>{e.title.trim() || 'Episódio ' + (num + 1)}</h2>
             <p>
               {scenes.length} {scenes.length === 1 ? 'cena' : 'cenas'} · {s.actors.length}{' '}
-              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {visual(s) === '2d' ? 'desenho 2D' : '3D'}
+              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {looks.find((l) => l.value === visual(s))?.label}
             </p>
           </div>
           {!ready && (

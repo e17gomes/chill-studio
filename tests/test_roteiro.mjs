@@ -1,18 +1,22 @@
 // node tests/test_roteiro.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { guess, looksJson, onlyIdea, readJson, readScript, restyle, series, writeScript } from '../frontend/src/features/creations/directorPlan.ts'
+import { guess, looksJson, onlyIdea, readJson, readScript, restyle, series, visual, writeScript } from '../frontend/src/features/creations/directorPlan.ts'
 
 assert.deepEqual(series().actors, [])
 for (const [text, want] of [
   ['Quero em 2D', '2d'], ['novela em 3d', '3d'], ['não quero 2D, faz 3D', '3d'], ['2D, não 3D', '2d'],
   ['não é 3D', '2d'], ['sem ser em 2d', '3d'], ['Desenho animado de gatos', '2d'], ['Lia corre', undefined],
+  ['Estilo: Roblox infantil', 'roblox'], ['quero no estilo do minecraft', 'minecraft'], ['Animação Minecraft 3D', 'minecraft'],
+  ['Lia e Nico jogam Minecraft em casa', undefined], ['Desenho 2D: Leo abre o Roblox', '2d'],
 ]) assert.equal(guess(text).visual, want, text)
 assert.equal(guess('Uma novela de frutas').kind, 'novelas')
 assert.equal(guess('História infantil').kind, 'animacoes')
 assert.equal(guess('x'.repeat(300) + ' novela').kind, undefined)
 assert.equal(restyle('Novela de frutas · 3D cinematográfico', '2d'), 'Novela de frutas · 2D cinematográfico')
 assert.equal(restyle('', '2d'), '2D')
+for (const look of ['2d', '3d', 'roblox', 'minecraft']) assert.equal(visual({ ...series(), style: restyle('Aventura · 3D colorido', look) }), look)
+assert.equal(readJson('{"visual":"Roblox","title":"T","scenes":[{"line":"Oi"}]}').visual, 'roblox')
 
 // Lista de elenco colada na história, sem linha em branco
 let r = readScript('Personagens:\nLia: gata roxa\nZé — urso, voz grave\nLia: Oi!\nN: Fim.', [])
