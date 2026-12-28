@@ -41,7 +41,7 @@ def faces(image):
 def main(args):
     if not clipper_cli.in_venv():
         python=setup_env.venv_python()
-        if not python.exists():sys.exit('O motor de cortes não está instalado. Abra Módulos.')
+        if not python.exists():sys.exit('O motor de cortes não está instalado. Abra Ajustes.')
         return subprocess.call([str(python),__file__,*args])
     {'render':render,'rostos':faces}[args[0]](Path(args[1]))
     return 0

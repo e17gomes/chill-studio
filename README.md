@@ -20,7 +20,7 @@ Abra o atalho **Chill Studio** na área de trabalho ou execute **Chill Studio.ex
 | Escolher **Mostrar** na bandeja | Recupera a janela |
 | Escolher **Sair** na bandeja | Encerra o aplicativo |
 | Ctrl+B | Recolhe ou expande o menu em janelas largas |
-| Alt+1 a Alt+6 | Abre as seções na ordem do menu |
+| Alt+1 a Alt+7 | Abre as seções na ordem do menu |
 
 ### Instalação básica em outro computador
 
@@ -38,12 +38,12 @@ O instalador para se a pasta de destino já existir. Antes de atualizar uma inst
 
 | Componente | Recursos | Pacote compactado | Espaço extraído |
 | --- | --- | ---: | ---: |
-| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 18,7 MB | 53,7 MB |
+| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 19,2 MB | 54,3 MB |
 | Vídeo | FFmpeg e FFprobe para conversão, montagem e exportação | 186,5 MB | 444,3 MB |
-| Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,7 MB |
-| Animação e vozes | Godot, Rhubarb e vozes locais do Supertonic | 326,4 MB | 584,6 MB |
+| Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,8 MB |
+| Animação e vozes | Godot, Rhubarb e vozes locais do Supertonic | 583,2 MB | 843,8 MB |
 
-Valores aproximados da distribuição Windows x64, em MB decimais. Todos os componentes juntos ocupam cerca de **1,66 GB** antes dos projetos. Reserve espaço adicional para extração, mídia original, renderizações temporárias e cópias da fila.
+Valores aproximados da distribuição Windows x64, em MB decimais. Todos os componentes juntos ocupam cerca de **1,92 GB** antes dos projetos. Reserve espaço adicional para extração, mídia original, renderizações temporárias e cópias da fila.
 
 Cortes e Animação dependem de Vídeo. Se `ffmpeg` e `ffprobe` já estiverem no `PATH` do Windows, o Studio os reutiliza.
 
@@ -121,7 +121,7 @@ O campo **Roteiro** aceita um roteiro, só a ideia ou a resposta em JSON de outr
 
 - **Transformar em cenas** converte o texto na série, no elenco e nas cenas, sem configurar um provedor.
 - **Importar JSON** aparece quando você cola um JSON com a série inteira (elenco, episódios e cenas) ou um episódio. **Copiar gabarito para IA** copia um texto com o formato, os limites e o vocabulário do Studio: cole em qualquer LLM, escreva sua ideia no topo e traga a resposta. O conteúdo sai de [gabarito.py](backend/criacoes/gabarito.py).
-- **Escrever com IA** cria as cenas a partir da ideia. Usa o OpenCode e aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor.
+- **Escrever com IA** cria as cenas a partir da ideia. Usa o OpenCode e aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor, que pode recusar o uso gratuito fora do próprio OpenCode.
 - **Escrever com Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
 Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela bandeja e abra novamente. Evite incluir informações privadas nos textos enviados a serviços externos.
