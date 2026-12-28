@@ -26,6 +26,23 @@ class Visual(unittest.TestCase):
         self.assertNotIn('M2',voices,'M2 é do narrador')
         self.assertEqual([c['tom'] for c in cast][:2],[1.1,1])
 
+    def test_dialogo_rapido(self):
+        """As duplas prontas saem como descritas, em qualquer cenário, com as vozes escolhidas."""
+        from backend.criacoes import rapido
+        want=dict(amigos=('humano','humano'),bichos=('gato','cachorro'),floresta=('coelho','raposa'),espaco=('alien','robo'))
+        self.assertEqual(set(want),set(rapido.DUPLAS))
+        falas=[(2,'Era uma vez.','M2'),(0,'Vamos para a praia?','F3'),(1,'Que medo!','M5'),(0,'Olha!','F3')]
+        for pair,kinds in want.items():
+            cast,places,scenes=rapido.montar(falas,pair)
+            self.assertEqual(tuple(c['especie'] for c in cast),kinds)
+            self.assertEqual([places[s['lugar']]['nome'] for s in scenes],['parque','praia','praia','praia'])
+            self.assertEqual([(s['who'],s['voz'],len(s['cast'])) for s in scenes],[(-1,'M2',2),(0,'F3',2),(1,'M5',2),(0,'F3',2)])
+            self.assertEqual((scenes[2]['moods'],scenes[3]['moods']),({'1':'medo'},{'0':'surpreso'}))
+        for key,kind,light in (('dia','parque','dia'),('floresta','floresta','dia'),('noite','cidade','noite'),('praia','praia','dia'),('cidade','cidade','dia')):
+            place=rapido.montar(falas,'amigos',key)[1]
+            self.assertEqual([(p['nome'],p['luz']) for p in place],[(kind,light)])
+        self.assertEqual([p['nome'] for p in rapido.montar(falas,'amigos','auto',['dia','cidade','cidade','dia'])[1]],['parque','cidade','parque'])
+
     def test_gabarito(self):
         """Tudo o que o gabarito manda a IA escrever precisa ser reconhecido pelo palco."""
         first=lambda t:{k:v[0] for k,v in t.items()}

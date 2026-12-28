@@ -4,7 +4,7 @@ import base64, tempfile, shutil, traceback
 from pathlib import Path
 from flask import request, abort, send_file
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import palco, visual, gabarito
+from backend.criacoes import palco, visual, gabarito, ia
 from backend.criacoes.palco import captions
 
 FREE_MODELS={
@@ -141,6 +141,8 @@ def install(app,base,pool):
             store.save(db,data)
             return dict(version=data['version'])
 
+    ia.install(app,base)
+
     @app.get('/api/diretor/gabarito')
     def template():return dict(texto=gabarito.texto())
 
@@ -228,10 +230,12 @@ def install(app,base,pool):
         if j.get('nicho') not in ('animacoes','novelas') or not isinstance(title,str) or not 0<len(title.strip())<=80:abort(400)
         cast,places,scenes=montar_palco(j)
         if any(s['line'] and not re.search(r'\w',s['line']) for s in scenes):return {'error':'Há uma fala só com sinais. Escreva palavras ou deixe em branco.'},400
+        try:plano=ia.ler(j,base,len(scenes))
+        except ia.Recusa as e:return {'error':str(e)},400
         p=base/'projetos'/uuid.uuid4().hex
         p.mkdir()
         script='\n'.join(s['line'] for s in scenes if s['line']) or title
-        store.save(p/'roteiro.json',dict(titulo=title,nicho=j['nicho'],script=script,subs=bool(j.get('subs')),visual=j.get('visual'),elenco=cast,lugares=places,cenas=scenes))
+        store.save(p/'roteiro.json',dict(titulo=title,nicho=j['nicho'],script=script,subs=bool(j.get('subs')),visual=j.get('visual'),elenco=cast,lugares=places,cenas=scenes,ia=plano))
         (p/'nome').write_text(title,encoding='utf8')
         (p/'estado').write_text('Na fila')
         pool.submit(palco.render,p)

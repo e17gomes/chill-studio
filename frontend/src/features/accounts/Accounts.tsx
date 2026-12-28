@@ -77,9 +77,10 @@ export default function Accounts() {
       <div className="line flex-wrap">
         <div>
           <h1>Contas</h1>
-          <p>Escolha onde publicar os vídeos de cada nicho.</p>
+          <p>O Studio publica pelo Buffer, um serviço que liga suas redes em um lugar só.</p>
         </div>
-        <Button asChild>
+        {s.connected && (
+        <Button variant="secondary" asChild>
           <a
           target="_blank"
           rel="noreferrer"
@@ -88,6 +89,7 @@ export default function Accounts() {
           Adicionar canal no Buffer <ArrowUpRight />
         </a>
         </Button>
+        )}
       </div>
       <div className="panel">
         <div className="line flex-wrap">
@@ -95,13 +97,13 @@ export default function Accounts() {
             <Layers />
             <div>
               <h2>
-                Buffer <small>{s.connected ? 'Configurado' : 'Sem chave'}</small>
+                Buffer <small className={s.connected ? undefined : 'text-warning!'}>{s.connected ? 'Conectado' : 'Não conectado'}</small>
               </h2>
               <p>
                 {s.connected
                   ? s.channels.length +
                     (s.channels.length === 1 ? ' canal disponível' : ' canais disponíveis')
-                  : 'Conecte sua conta para escolher os canais.'}
+                  : 'Leva uns minutos e só precisa ser feito uma vez.'}
               </p>
             </div>
           </div>
@@ -130,6 +132,18 @@ export default function Accounts() {
               sync(true)
             }}
           >
+            {!s.connected && (
+              <ol className="howto">
+                <li>
+                  Crie sua conta no Buffer e{' '}
+                  <a href="https://account.buffer.com/channels" target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                    conecte suas redes ↗
+                  </a>
+                </li>
+                <li>Gere uma chave de API no Buffer.</li>
+                <li>Cole a chave aqui embaixo.</li>
+              </ol>
+            )}
             <label>
               Chave de API do Buffer
               <Input
@@ -156,25 +170,17 @@ export default function Accounts() {
           </form>
         )}
       </div>
+      {s.connected && (
       <div className="panel !p-0 overflow-hidden">
         <div className="line p-5 flex-wrap">
           <div>
-            <h2>Destinos de publicação</h2>
+            <h2>Para onde vai cada tipo de vídeo</h2>
             <p>Depois de vincular uma conta no Buffer, clique em “Atualizar canais”.</p>
           </div>
           <small>
             {ids.length} {ids.length === 1 ? 'destino selecionado' : 'destinos selecionados'}
           </small>
         </div>
-        <ul className="networks" aria-label="Redes aceitas">
-          {TODAS.map((net) => (
-            <li key={net} data-linked={linked(net)}>
-              <RedeIcone rede={net} />
-              {REDES[net].nome}
-              <small>{linked(net) ? 'Conectada' : 'Sem canal'}</small>
-            </li>
-          ))}
-        </ul>
         {Object.entries(names).map(([n, name]) => {
           const Icon = icons[n as keyof typeof icons],
             count = Object.keys(values).filter((k) => k.startsWith(n + '-')).length
@@ -245,6 +251,19 @@ export default function Accounts() {
           </div>
         </div>
       </div>
+      )}
+      <details className="acceptedNets">
+        <summary>Redes que o Studio publica</summary>
+        <ul className="networks" aria-label="Redes aceitas">
+          {TODAS.map((net) => (
+            <li key={net} data-linked={linked(net)}>
+              <RedeIcone rede={net} />
+              {REDES[net].nome}
+              <small>{linked(net) ? 'Conectada' : 'Sem canal'}</small>
+            </li>
+          ))}
+        </ul>
+      </details>
     </div>
   )
 }

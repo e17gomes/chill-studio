@@ -5,10 +5,12 @@ import { api, client, type Project } from '../../lib/api'
 
 export const finished = ['Pronto', 'Erro', 'Sem cortes', 'Interrompido', 'Aguardando revisão']
 const queryKey = ['projetos']
+export const projectsQuery = { queryKey, queryFn: () => api<Project[]>('/lista') }
 
+/** Um ouvinte para o app inteiro, montado na moldura; as telas leem `projectsQuery`. */
 export function useProjects() {
   const [deaf, setDeaf] = useState(false)
-  const query = useQuery({ queryKey, queryFn: () => api<Project[]>('/lista') })
+  const query = useQuery(projectsQuery)
 
   useEffect(() => {
     let alive = true

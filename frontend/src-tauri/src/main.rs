@@ -81,7 +81,7 @@ fn main() {
                 // Test the installed WebView2 and the actual React bundle without changing projects.
                 builder = builder.initialization_script(r#"
                   window.addEventListener("DOMContentLoaded", () => {
-                    const routes = ["/","/criacoes","/agenda","/contas","/lixeira"];
+                    const routes = ["/","/cortes","/criacoes","/agenda","/contas","/lixeira"];
                     const timer = setInterval(() => {
                       if (document.querySelector(".windowControls") && document.querySelector("main h1") && document.querySelector("nav") &&
                           routes.every(path => document.querySelector('nav a[href="' + path + '"]'))) {

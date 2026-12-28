@@ -24,21 +24,26 @@
   --color-danger: #ff9c96;
   --color-warning: #ffd18a;
 }
-.cutCard {
-  padding: 21px;
-  border-color: var(--color-border);
-  border-radius: 20px;
-  min-width: 0;
+.cuts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
 }
-.cuts,
-.cuts [data-slot='tabs-content']:not([hidden]) {
+.cutsMain,
+.cutsMain section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  min-width: 0;
 }
-.cuts [data-slot='tabs-content'] {
-  padding-top: 10px;
+.cutsMain {
+  gap: 32px;
+}
+.cutsSide {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 14px;
 }
 .cuts .drop:hover {
   border-color: var(--color-ring);
@@ -54,9 +59,6 @@
   overflow-wrap: anywhere;
   gap: 6px;
 }
-.cuts .line strong {
-  font-size: 14px;
-}
 .cuts label,
 .cuts .control,
 .cuts .toggle {
@@ -65,19 +67,11 @@
   color: var(--color-muted-foreground);
   min-width: 0;
 }
-.cuts .toggle,
-.cuts .footerCut {
+.cuts .toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-.cuts .footerCut {
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
-}
-.cuts .footerCut button {
-  flex: 1;
 }
 .cuts output {
   color: var(--color-primary);
@@ -150,20 +144,12 @@
 .cuts [role='alert'] {
   color: var(--color-danger);
 }
-@media (max-width: 470px) {
-  .cutCard {
-    padding: 15px;
+@media (max-width: 910px) {
+  .cuts {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .cuts .footerCut {
-    flex-wrap: wrap;
-  }
-  .cuts .footerCut button {
-    padding: 8px;
-    font-size: 13px;
-  }
-  .cuts [data-slot='tabs-trigger'] {
-    padding-inline: 4px;
-    font-size: 12px;
+  .cutsSide {
+    position: static;
   }
 }
 /* Botões, campos, abas e avisos têm cor, raio e hover só em components/ui. Aqui fica o que é HTML puro. */
@@ -334,7 +320,6 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 22px 20px;
 }
 .networks li {
   display: flex;
@@ -356,12 +341,6 @@ p {
   font-size: 13px;
   color: var(--color-muted-foreground);
 }
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(335px, 4fr) 6fr;
-  gap: 26px;
-  align-items: start;
-}
 .editor {
   display: grid;
   gap: 16px;
@@ -374,31 +353,10 @@ p {
 .drop span {
   max-width: 100%;
 }
-@media (min-width: 911px) {
-  .workspace.stories {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  }
-}
-.project {
-  padding: 18px;
-}
-.project strong {
-  font-size: 15px;
-}
-.project progress {
-  display: block;
-  width: 100%;
-  height: 6px;
-  margin-top: 10px;
-  accent-color: var(--green);
-}
 .clip {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
+  grid-template-columns: 150px minmax(0, 1fr);
   gap: 16px;
-  border-top: 1px solid var(--line);
-  margin-top: 14px;
-  padding-top: 14px;
 }
 .clip video {
   width: 100%;
@@ -418,9 +376,6 @@ p {
   height: 36px;
 }
 @media (max-width: 910px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .matrix {
     grid-template-columns: 1fr;
   }
@@ -464,4 +419,23 @@ p {
     animation: none !important;
     transition: none !important;
   }
+}
+.acceptedNets summary,
+.howto {
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+}
+.howto {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.rows {
+  display: grid;
+  gap: 16px;
+}
+.rows > * + * {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }

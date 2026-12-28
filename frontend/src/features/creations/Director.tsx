@@ -3,11 +3,12 @@ import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import { Checkbox } from '../../components/ui/checkbox'
 import {ask} from '../../components/Confirmation'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, client, error, starting } from '../../lib/api'
-import { CircleCheck, Circle, ClipboardPaste, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Circle, ClipboardPaste, ImageIcon, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Choice } from '../../components/Choice'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import {
@@ -16,24 +17,48 @@ import {
   episode,
   guess,
   instruction,
+  looksJson,
   moods,
   moves,
+  onlyIdea,
   readJson,
   readScript,
   restyle,
   series,
   visual,
+  writeScript,
   type Actor,
   type Book,
   type Episode,
   type Scene,
   type Series,
 } from './directorPlan'
+import { AiVideo, dollars, useAiVideo } from './AiVideo'
 import './director.css'
 
 const root = '/api/diretor'
+const STEPS = [
+  ['roteiro', 'Roteiro'],
+  ['elenco', 'Personagens'],
+  ['cenas', 'Cenas'],
+  ['montar', 'Gerar'],
+] as const
 type Shot = { image: string; lido: string }
 const blank = (): Scene => ({ action: '', line: '', seconds: 0 })
+// Uma gravação por vez: a próxima versão só existe depois da resposta anterior.
+// Fora do componente porque trocar de tela não pode perder o que ainda não foi gravado.
+const disk = { version: 0, unsaved: undefined as Series[] | undefined, tail: Promise.resolve() as Promise<unknown>, open: [0, -1] }
+function write(next: Series[]) {
+  const run = disk.tail.then(async () => {
+    const { version } = await api<{ version: number }>(root, { version: disk.version, series: next })
+    disk.version = version
+    if (disk.unsaved === next) disk.unsaved = undefined
+    await client.cancelQueries({ queryKey: ['director'] })
+    client.setQueryData<Book>(['director'], (old) => old && { ...old, series: next, version })
+  })
+  disk.tail = run.catch(() => {})
+  return run
+}
 async function copy(value: string) {
   try {
     await navigator.clipboard.writeText(value)
@@ -54,12 +79,23 @@ export default function Director() {
 }
 
 function Editor({ initial }: { initial: Book }) {
-  const [all, setAll] = useState(initial.series.length ? initial.series : [series()])
-  const [version, setVersion] = useState(initial.version)
-  const [index, setIndex] = useState(0)
-  const [num, setNum] = useState(all[0].episodes.length - 1)
+  const go = useNavigate()
+  const [kept] = useState(() => {
+    disk.version = Math.max(disk.version, initial.version)
+    return disk.version === initial.version ? disk.unsaved : undefined
+  })
+  const [all, setAll] = useState(kept ?? (initial.series.length ? initial.series : [series()]))
+  // Volta para a série e o episódio que estavam abertos.
+  const [index, setIndex] = useState(() => (all[disk.open[0]] ? disk.open[0] : 0))
+  const [num, setNum] = useState(() =>
+    all[index].episodes[disk.open[1]] ? disk.open[1] : all[index].episodes.length - 1,
+  )
+  useEffect(() => {
+    disk.open = [index, num]
+  }, [index, num])
   const [busy, setBusy] = useState('')
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(!!kept)
+  const [failed, setFailed] = useState(false)
   const [json, setJson] = useState('')
   const models = Object.entries(initial.opencode ?? {}).map(([value, label]) => ({ value, label }))
   const [model, setModel] = useState(
@@ -68,21 +104,31 @@ function Editor({ initial }: { initial: Book }) {
       models[0]?.value ??
       '',
   )
-  const [method, setMethod] = useState('manual')
+  const field = useRef<HTMLTextAreaElement>(null)
   const [subs, setSubs] = useState(true)
   const s = all[index],
     e = s.episodes[num],
     scenes = e.scenes
+  const ai = useAiVideo(scenes)
   const [step, setStep] = useState(scenes.length ? 'cenas' : 'roteiro')
   const [cur, setCur] = useState(0)
+  const [pick, setPick] = useState(0)
   const at = Math.min(cur, scenes.length - 1)
   const c: Scene | undefined = scenes[at]
   // A chave é o próprio conteúdo: mudou a descrição, a imagem antiga deixa de valer.
   const [shots, setShots] = useState<Record<string, Shot>>({})
   const actorKey = (a: Actor) => JSON.stringify([a.name, a.look, a.voice, visual(s)])
   const sceneKey = JSON.stringify([visual(s), s.actors, scenes.slice(0, at + 1)])
+  const here = STEPS.findIndex(([id]) => id === step)
+  const done: Record<string, boolean> = { roteiro: scenes.length > 0, elenco: s.actors.length > 0, cenas: scenes.length > 0 }
+  // Sem texto próprio, mostra o que as cenas dizem; só vira texto do episódio se a pessoa mexer.
+  const written = e.script === undefined && step === 'roteiro' ? writeScript(s, e) : ''
+  const text = json || (e.script ?? (written || e.idea))
+  const idea = onlyIdea(text)
+  const i = Math.min(pick, s.actors.length - 1)
+  const a: Actor | undefined = s.actors[i]
   const ready = !!e.title.trim() && scenes.length > 0 && s.actors.length > 0
-  function go(next: string) {
+  function goTo(next: string) {
     setStep(next)
     // O botão clicado sai da tela com a etapa; o foco segue para a aba aberta.
     requestAnimationFrame(() =>
@@ -92,6 +138,7 @@ function Editor({ initial }: { initial: Book }) {
   function reset() {
     setJson('')
     setCur(0)
+    setPick(0)
   }
   function edit(next: Series[], i = index, n = num) {
     setAll(next)
@@ -112,12 +159,34 @@ function Editor({ initial }: { initial: Book }) {
   function scene(i: number, p: Partial<Scene>) {
     update({ scenes: scenes.map((v, k) => (i === k ? { ...v, ...p } : v)) })
   }
-  async function save(next = all) {
-    const result = await api<{ version: number }>(root, { version, series: next })
-    setVersion(result.version)
-    setDirty(false)
-    client.setQueryData(['director'], { ...initial, series: next, version: result.version })
+  const live = useRef({ all, dirty })
+  live.current = { all, dirty }
+  async function save() {
+    setFailed(false)
+    disk.unsaved = all
+    try {
+      await write(all)
+      if (live.current.all === all) setDirty(false)
+    } catch (err) {
+      setFailed(true)
+      throw err
+    }
   }
+  useEffect(() => {
+    if (!dirty || busy) return
+    const timer = setTimeout(() => void save().catch(error), 700)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, dirty, busy])
+  // Saiu da tela antes da pausa: grava o que ficou.
+  useEffect(
+    () => () => {
+      if (!live.current.dirty) return
+      disk.unsaved = live.current.all
+      void write(live.current.all).catch(error)
+    },
+    [],
+  )
   async function task(label: string, fn: () => Promise<void>, wait = false) {
     setBusy(label)
     const id = wait ? toast.loading(label) : undefined
@@ -165,12 +234,13 @@ function Editor({ initial }: { initial: Book }) {
     change({ ...found, episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)) })
     toast.message(
       'Entendi: ' + visual(next).toUpperCase() + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
-        (fresh.length ? ' · novos no elenco: ' + fresh.map((a) => a.name).join(', ') : ''),
+        (fresh.length ? ' · personagens novos: ' + fresh.map((a) => a.name).join(', ') : ''),
     )
     reset()
-    go('cenas')
+    goTo('elenco')
   }
-  async function parse(text: string) {
+  /** O texto da pessoa vira a ideia guardada; o campo passa a mostrar as cenas que chegaram. */
+  async function parse(text: string, idea = e.script ?? e.idea) {
     try {
       const { all: whole, name, visual: look, kind, actors, episodes } = readJson(text)
       if (whole) {
@@ -179,17 +249,17 @@ function Editor({ initial }: { initial: Book }) {
         // Série inteira nunca sobrescreve outra; só ocupa o lugar da atual se ela ainda está em branco.
         const blankNow = !s.name && !s.actors.length && s.episodes.every((v) => !v.scenes.length && !v.script && !v.idea)
         edit(blankNow ? all.map((v, i) => (i === index ? made : v)) : [...all, made], blankNow ? index : all.length, 0)
-        toast.message(`Série importada: ${episodes.length} episódio${episodes.length > 1 ? 's' : ''} e ${actors.length} no elenco. Confira e salve.`)
+        toast.message(`Série importada: ${episodes.length} episódio${episodes.length > 1 ? 's' : ''} e ${actors.length} personagens. Confira antes de gerar.`)
         reset()
-        go('cenas')
+        goTo('elenco')
         return
       }
       const [{ title, memory, scenes }] = episodes
       // O pedido escrito vale mais que a escolha da IA, e ela só decide pela série que ainda está vazia.
-      const asked = guess(e.idea)
+      const asked = guess(idea)
       const empty = !s.actors.length
       const style = asked.visual ?? (empty && !s.style ? look : undefined)
-      await replace({ title, memory, scenes }, {
+      await replace({ title, memory, scenes, idea, script: undefined }, {
         name: s.name || name,
         kind: asked.kind ?? (empty && kind ? kind : s.kind),
         style: style ? restyle(s.style, style) : s.style,
@@ -199,6 +269,35 @@ function Editor({ initial }: { initial: Book }) {
       error(err)
     }
   }
+  /** Pedido para uma IA com o que está no campo, o elenco e o que já aconteceu. */
+  const request = () => instruction({ ...s, episodes: s.episodes.map((v, i) => (i === num ? { ...v, idea: text } : v)) }, num)
+  function askAi(provider?: 'opencode') {
+    const prompt = request()
+    if (prompt.length > 16000) return toast.error('O texto está longo demais para a IA. Resuma a ideia ou use Transformar em cenas.')
+    return task('Escrevendo…', async () => {
+      const { result } = await api<{ result: string }>(root + '/ia', provider ? { provider, model, prompt } : { prompt })
+      // Se a pessoa não aceitar trocar as cenas, a resposta fica no campo em vez de se perder.
+      setJson(result)
+      await parse(result, text)
+    }, true)
+  }
+  function split() {
+    const { scenes, cast, title, name } = readScript(text, s.actors)
+    const asked = guess(text)
+    if (scenes.length > 100) toast.error('Use até 100 cenas por episódio.')
+    else if (cast.length > 20) toast.error('Use até 20 personagens por série.')
+    else if (scenes.some((c) => c.line.length > 300 || c.action.length > 1000 || (c.place?.length ?? 0) > 500))
+      toast.error('Há uma linha longa demais. Divida falas com mais de 300 caracteres.')
+    else void replace(
+        { scenes, title: title ?? e.title, script: text },
+        {
+          name: name ?? (s.name || (title ?? e.title).slice(0, 60)),
+          kind: asked.kind ?? s.kind,
+          style: asked.visual ? restyle(s.style, asked.visual) : s.style,
+          actors: cast,
+        },
+      )
+  }
   function add() {
     edit([...all, series()], all.length, 0)
     reset()
@@ -206,7 +305,9 @@ function Editor({ initial }: { initial: Book }) {
   }
   /** Grava antes de tirar da tela: se falhar, nada some. */
   async function drop(next: Series[], i: number, n: number) {
-    await save(next)
+    await write(next)
+    disk.unsaved = undefined
+    setDirty(false)
     const shown = next.length ? next : [series()]
     setAll(shown)
     setIndex(i)
@@ -217,7 +318,7 @@ function Editor({ initial }: { initial: Book }) {
   async function dropSeries() {
     const n = s.episodes.length
     if (!(await ask(
-      `Excluir a série “${s.name || 'Sem nome'}” com ${n} episódio${n > 1 ? 's' : ''} e o elenco? Não dá para desfazer. Os vídeos já gerados continuam na biblioteca.`,
+      `Excluir a série “${s.name || 'Sem nome'}” com ${n} episódio${n > 1 ? 's' : ''} e os personagens? Não dá para desfazer. Os vídeos já gerados continuam em Meus vídeos.`,
       'Excluir série',
     ))) return
     const next = all.filter((_, i) => i !== index)
@@ -226,7 +327,7 @@ function Editor({ initial }: { initial: Book }) {
   }
   async function dropEpisode() {
     if (!(await ask(
-      `Excluir o episódio ${num + 1}${e.title ? ' “' + e.title + '”' : ''}? Não dá para desfazer. O vídeo já gerado continua na biblioteca.`,
+      `Excluir o episódio ${num + 1}${e.title ? ' “' + e.title + '”' : ''}? Não dá para desfazer. O vídeo já gerado continua em Meus vídeos.`,
       'Excluir episódio',
     ))) return
     const rest = s.episodes.filter((_, i) => i !== num)
@@ -235,31 +336,8 @@ function Editor({ initial }: { initial: Book }) {
   }
   const opts = (items: string[]) => items.map((label, i) => ({ label, value: String(i) }))
   return (
-    <fieldset className="director panel" disabled={!!busy}>
-      <div className="line head">
-        <h2>Diretor</h2>
-        <small role="status" data-dirty={dirty || !!busy}>
-          {busy || (dirty ? 'Alterações pendentes' : version ? 'Salvo neste PC' : 'Nova série')}
-        </small>
-        <Button
-          variant={dirty ? 'default' : 'secondary'}
-          onClick={() => task('Salvando…', () => save())}
-        >
-          Salvar série
-        </Button>
-      </div>
-      <details className="seriesPicker">
-        <summary>
-          <span>
-            <small>Série atual · Ep. {num + 1}</small>
-            <strong>
-              {s.name || 'Sem nome'}
-              {e.title ? ' / ' + e.title : ''}
-            </strong>
-          </span>
-          <span>Trocar, criar ou excluir</span>
-        </summary>
-        <div className="pair">
+    <fieldset className="director" disabled={!!busy}>
+      <div className="seriesPicker">
           <div>
             <label>
               Série
@@ -283,8 +361,10 @@ function Editor({ initial }: { initial: Book }) {
                 aria-label="Importar JSON"
                 title="Importar JSON"
                 onClick={() => {
-                  setMethod('import')
-                  go('roteiro')
+                  setStep('roteiro')
+                  // Seleciona o que já está lá: colar troca o texto, e apagar o JSON traz ele de volta.
+                  requestAnimationFrame(() => field.current?.select())
+                  toast.message('Cole a resposta da IA no campo do roteiro.')
                 }}
               >
                 <ClipboardPaste aria-hidden="true" />
@@ -327,40 +407,82 @@ function Editor({ initial }: { initial: Book }) {
               </Button>
             </div>
           </div>
-        </div>
-      </details>
-      <Tabs className="min-w-0 gap-4" value={step} onValueChange={setStep}>
-        <TabsList className="steps" variant="line" aria-label="Etapas do episódio">
-          <TabsTrigger value="elenco" data-step="elenco">
-            Elenco
-          </TabsTrigger>
-          <TabsTrigger value="roteiro" data-step="roteiro">
-            Roteiro
-          </TabsTrigger>
-          <TabsTrigger value="cenas" data-step="cenas">
-            Cenas
-            {scenes.length > 0 && (
-              <small>{scenes.length}</small>
+          <small role="status" data-dirty={dirty || !!busy} data-failed={failed}>
+            {busy || (failed ? 'Não salvou' : dirty ? 'Salvando…' : disk.version ? 'Salvo neste PC' : 'Salva sozinho')}
+            {failed && !busy && (
+              <Button variant="secondary" size="sm" onClick={() => void save().catch(error)}>
+                Tentar de novo
+              </Button>
             )}
-          </TabsTrigger>
-          <TabsTrigger value="montar" data-step="montar">
-            Gerar
-          </TabsTrigger>
+          </small>
+      </div>
+      <Tabs className="min-w-0 gap-5" value={step} onValueChange={setStep}>
+        <TabsList className="steps" aria-label="Etapas do episódio">
+          {STEPS.map(([id, label], i) => (
+            <TabsTrigger key={id} value={id} data-step={id} data-done={done[id]}>
+              <i aria-hidden="true">{done[id] && step !== id ? <Check /> : i + 1}</i> {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
+        <div className="panel desk">
         <TabsContent value="elenco" className="step">
-          <h3>Identidade e elenco · {s.actors.length} personagens</h3>
-          <label>
-            Nome da série
-            <Input value={s.name} maxLength={60} onChange={(ev) => change({ name: ev.target.value })} />
-          </label>
+          <div>
+            <h2>Quem está na história</h2>
+            <p>O Studio monta cada personagem pela descrição. Escolha um para ajustar e ver como fica.</p>
+          </div>
           {!s.actors.length && (
-            <p className="empty">Ninguém ainda. O elenco sai do roteiro, ou adicione um personagem aqui.</p>
+            <p className="empty">Ninguém ainda. Os personagens saem do roteiro, ou adicione um aqui.</p>
           )}
-          {s.actors.map((a, i) => (
-            <details key={i}>
-              <summary>{a.name || 'Personagem ' + (i + 1)}</summary>
+          <div className="sceneDesk">
+          <div className="scenes" role="group" aria-label="Escolher personagem">
+            {s.actors.map((v, k) => (
+              <Button variant="outline" key={k} aria-pressed={k === i} onClick={() => setPick(k)}>
+                {v.name}
+                <small>{v.look || 'Sem descrição ainda'}</small>
+              </Button>
+            ))}
+            <Button
+              variant="outline" className="add"
+              disabled={s.actors.length >= 20}
+              onClick={() => {
+                setPick(s.actors.length)
+                change({
+                  actors: [
+                    ...s.actors,
+                    {
+                      name:
+                        'Personagem ' +
+                        [...Array(21).keys()].slice(1).find((n) => !s.actors.some((a) => a.name === 'Personagem ' + n)),
+                      look: '',
+                      voice: '',
+                    },
+                  ],
+                })
+              }}
+            >
+              <Plus aria-hidden="true" /> Personagem
+            </Button>
+          </div>
+          {a && (
+            <section key={i}>
+              <div className="step">
+              <div className="line">
+                <strong className="mr-auto">{a.name}</strong>
+                <Button
+                  variant="danger" size="icon"
+                  aria-label="Excluir personagem"
+                  title="Excluir personagem"
+                  onClick={async () => {
+                    if (!(await ask(`Excluir ${a.name} da série? As cenas continuam, sem esse personagem.`, 'Excluir personagem'))) return
+                    change({ actors: s.actors.filter((_, k) => k !== i) })
+                    setPick(Math.max(0, i - 1))
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </div>
               <label>
-                Personagem
+                Nome
                 <Input
                   key={a.name}
                   defaultValue={a.name}
@@ -375,7 +497,7 @@ function Editor({ initial }: { initial: Book }) {
                 <label key={key}>
                   {['Como é este personagem?', 'Voz'][j]}
                   <Textarea
-                    rows={j === 0 ? 7 : 2}
+                    rows={j === 0 ? 4 : 2}
                     placeholder={
                       j === 0
                         ? 'Gata roxa de óculos amarelos, capa vermelha e cartola preta'
@@ -393,243 +515,143 @@ function Editor({ initial }: { initial: Book }) {
                   />
                 </label>
               ))}
+              </div>
+              <aside className="scenePreview">
               <Button
-                onClick={() => task('Criando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', { ...a, visual: visual(s) }), true)}
+                variant="secondary"
+                onClick={() => task('Desenhando ' + a.name + '…', () => shoot(actorKey(a), '/personagem', { ...a, visual: visual(s) }), true)}
               >
-                {shots[actorKey(a)] ? 'Refazer personagem' : 'Criar personagem'}
+                {shots[actorKey(a)] ? 'Atualizar imagem' : 'Ver como fica'}
               </Button>
-              {shots[actorKey(a)] && (
+              {shots[actorKey(a)] ? (
                 <figure className="shot">
                   <img src={shots[actorKey(a)].image} alt={'Personagem ' + a.name} />
                   <figcaption>Entendi: {shots[actorKey(a)].lido}</figcaption>
                 </figure>
+              ) : (
+                <div className="noShot"><ImageIcon aria-hidden="true" /></div>
               )}
-              <Button
-                variant="danger"
-                onClick={() => change({ actors: s.actors.filter((_, k) => k !== i) })}
-              >
-                Remover
-              </Button>
-            </details>
-          ))}
-          <div className="actions">
-            <Button
-              variant="secondary"
-              disabled={s.actors.length >= 20}
-              onClick={() =>
-                change({
-                  actors: [
-                    ...s.actors,
-                    {
-                      name:
-                        'Personagem ' +
-                        [...Array(21).keys()].slice(1).find((n) => !s.actors.some((a) => a.name === 'Personagem ' + n)),
-                      look: '',
-                      voice: '',
-                    },
-                  ],
-                })
-              }
-            >
-              + Personagem
-            </Button>
-            <Button variant="secondary" onClick={() => go('roteiro')}>
-              Ir para o roteiro
-            </Button>
+              </aside>
+            </section>
+          )}
           </div>
         </TabsContent>
-        <TabsContent value="roteiro" className="step">
-          <div className="storyHeading">
-            <h3>Como você quer começar?</h3>
-            <p>
-              {method === 'ai'
-                ? 'Descreva o conflito. A IA sugere título, personagens, lugares e cenas para você revisar.'
-                : method === 'manual'
-                  ? 'Escreva do seu jeito. O Studio tira do texto o visual, o elenco, as cenas, os lugares e as falas.'
-                  : 'Copie o gabarito, cole em qualquer IA com a sua ideia e cole a resposta aqui. Vem tudo: elenco, episódios e cenas.'}
-            </p>
-          </div>
-          <div className="pathChoice" role="group" aria-label="Como criar o roteiro">
-            {[
-              ['manual', 'Escrever'],
-              ['ai', 'Com IA'],
-              ['import', 'Importar'],
-            ].map(([id, title]) => (
-              <Button variant="ghost" key={id} aria-pressed={method === id} onClick={() => setMethod(id)}>
-                {title}
-              </Button>
-            ))}
+        <TabsContent value="roteiro" className="step split">
+          <div className="step">
+          <div>
+            <h2>Qual é a história?</h2>
+            <p>Escreva o roteiro, conte só a ideia ou cole a resposta de outra IA. Tudo aqui.</p>
           </div>
           {num > 0 && (
-            <p>Anterior · {s.episodes[num - 1].memory || s.episodes[num - 1].idea || 'Sem resumo'}</p>
+            <p>Anterior · {s.episodes[num - 1].memory || s.episodes[num - 1].idea.slice(0, 200) || 'Sem resumo'}</p>
           )}
-          {method === 'ai' && (
-            <label>
-              O que acontece neste episódio?
-              <Textarea
-                rows={6}
-                value={e.idea}
-                placeholder="Desenho 2D infantil sobre uma coelha detetive que procura a lua perdida…"
-                maxLength={2000}
-                onChange={(ev) => update({ idea: ev.target.value })}
-              />
-            </label>
-          )}
-          {method === 'ai' && models.length > 0 && (
+          <label>
+            Roteiro
+            <Textarea
+              ref={field}
+              rows={11}
+              value={text}
+              placeholder={
+                'Uma coelha detetive procura a lua perdida. Desenho 2D infantil.\n\nou, já com as falas:\n\n' +
+                '[Cozinha azul à noite, chuva] Lia entra correndo. Câmera aproxima.\nLia (com medo): Tem alguém lá fora!\nN: Ninguém dormiu naquela noite.'
+              }
+              onChange={(ev) => {
+                const v = ev.target.value
+                if (looksJson(v)) return setJson(v)
+                setJson('')
+                // Apagar o JSON colado devolve o texto que estava antes.
+                if (v || !json) update({ script: v.slice(0, 40000) })
+              }}
+            />
+          </label>
+          {json ? (
             <>
-              <label>
-                OpenCode · modelos gratuitos
-                <Choice
-                  label="Modelo do diretor"
-                  value={model}
-                  options={models}
-                  onValueChange={(v) => {
-                    setModel(v)
-                    localStorage.setItem('director.model', v)
-                  }}
-                />
-              </label>
-              <small>
-                O modelo online recebe ideia, elenco e resumos. Uso limitado à cota gratuita.
-              </small>
-              <Button
-                disabled={!e.idea.trim() || !!busy}
-                onClick={() =>
-                  task('Escrevendo…', async () => {
-                    const { result } = await api<{ result: string }>(root + '/ia', {
-                      provider: 'opencode',
-                      model,
-                      prompt: instruction(s, num),
-                    })
-                    setJson(result)
-                    await parse(result)
-                  }, true)
-                }
-              >
-                Gerar roteiro com IA
-              </Button>
+              <small>Isto é a resposta de uma IA. Uma série completa entra como série nova; um episódio entra no episódio aberto.</small>
+              <div className="line">
+                <Button onClick={() => parse(json)}>Importar JSON</Button>
+                <Button variant="ghost" onClick={() => setJson('')}>Descartar</Button>
+              </div>
             </>
-          )}
-          {method === 'ai' && (
+          ) : (
             <>
-              {!models.length && (
-                <p>OpenCode indisponível. Escreva ou importe um roteiro.</p>
-              )}
-              {initial.gemini && (
-                <details>
-                  <summary>Usar Gemini</summary>
-                  <Button
-                    variant="secondary"
-                    disabled={!e.idea.trim()}
-                    onClick={async () => {
-                      if (
-                        (await ask('Enviar ideia, elenco e resumos ao Gemini? Pode consumir a cota da API.','Enviar ao Gemini'))
-                      )
-                        task('Escrevendo…', async () =>
-                          parse(
-                            (
-                              await api<{ result: string }>(root + '/ia', {
-                                prompt: instruction(s, num),
-                              })
-                            ).result,
-                          ),
-                          true,
-                        )
-                    }}
-                  >
-                    Gerar com Gemini
+              <small>
+                {written && 'Texto montado com as cenas que já existem. '}
+                [lugar] muda o cenário, Nome: é fala, N: é narração e o resto é ação.
+              </small>
+              <div className="line">
+                <Button
+                  variant={scenes.length || (idea && models.length) ? 'secondary' : 'default'}
+                  disabled={!text.trim() || !!written}
+                  onClick={split}
+                >
+                  {scenes.length ? 'Refazer as cenas com este texto' : 'Transformar em cenas'}
+                </Button>
+                {models.length > 0 && (
+                  <Button variant={!scenes.length && idea ? 'default' : 'secondary'} disabled={!text.trim()} onClick={() => askAi('opencode')}>
+                    <Sparkles aria-hidden="true" /> Escrever com IA
                   </Button>
-                </details>
-              )}
+                )}
+              </div>
+              {models.length > 0 && <small>A IA é grátis, com cota, e recebe pela internet este texto, os personagens e os resumos.</small>}
             </>
           )}
-          {method === 'import' && (
-            <>
-              <Button
-                onClick={() =>
-                  task('Copiando…', async () => copy((await api<{ texto: string }>(root + '/gabarito')).texto))
-                }
-              >
-                Copiar gabarito para IA
-              </Button>
-              <Textarea
-                aria-label="Resposta JSON"
-                rows={5}
-                placeholder="Cole aqui o JSON que a IA respondeu"
-                value={json}
-                onChange={(ev) => setJson(ev.target.value)}
-              />
-              <Button variant="secondary" disabled={!json.trim()} onClick={() => parse(json)}>
-                Importar JSON
-              </Button>
-              <small>
-                Uma série completa entra como série nova. Um episódio só entra no episódio aberto.
-              </small>
-              <details>
-                <summary>Continuar esta série com outra IA</summary>
+          <details>
+            <summary>{models.length ? 'Trocar o modelo ou usar o ChatGPT' : 'Usar o ChatGPT ou outra IA'}</summary>
+            <div className="step">
+              {models.length > 0 && (
                 <label>
-                  O que acontece neste episódio?
-                  <Textarea
-                    rows={4}
-                    value={e.idea}
-                    maxLength={2000}
-                    onChange={(ev) => update({ idea: ev.target.value })}
+                  Modelo de IA gratuito
+                  <Choice
+                    label="Modelo do diretor"
+                    value={model}
+                    options={models}
+                    onValueChange={(v) => {
+                      setModel(v)
+                      localStorage.setItem('director.model', v)
+                    }}
                   />
                 </label>
+              )}
+              <p>Copie, cole na outra IA e traga a resposta para o campo do roteiro. O gabarito cria uma série do zero; o pedido continua esta.</p>
+              <div className="line">
                 <Button
                   variant="secondary"
-                  disabled={!e.idea.trim()}
-                  onClick={() => copy(instruction(s, num))}
+                  onClick={() => task('Copiando…', async () => copy((await api<{ texto: string }>(root + '/gabarito')).texto))}
                 >
+                  Copiar gabarito para IA
+                </Button>
+                <Button variant="secondary" disabled={!text.trim() || !!json} onClick={() => copy(request())}>
                   Copiar pedido deste episódio
                 </Button>
-              </details>
-            </>
-          )}
-          {method === 'manual' && (
-            <>
+                {initial.gemini && (
+                  <Button
+                    variant="secondary"
+                    disabled={!text.trim() || !!json}
+                    onClick={async () => {
+                      if (await ask('Enviar ideia, elenco e resumos ao Gemini? Pode consumir a cota da API.', 'Enviar ao Gemini')) void askAi()
+                    }}
+                  >
+                    Escrever com Gemini
+                  </Button>
+                )}
+              </div>
+            </div>
+          </details>
+          </div>
+          <aside className="step">
+            <h3>Sobre a série</h3>
+          <label>
+            Nome da série
+            <Input value={s.name} maxLength={60} onChange={(ev) => change({ name: ev.target.value })} />
+          </label>
               <label>
-                Roteiro
-                <Textarea
-                  rows={18}
-                  maxLength={40000}
-                  value={e.script ?? ''}
-                  placeholder={
-                    'Título: A lua sumiu\nEstilo: 2D infantil\nPersonagens:\nLia: coelha branca de vestido amarelo\nNico: robô azul de capa vermelha, voz grave\n\n' +
-                    '[Cozinha azul à noite, chuva] Lia entra correndo. Câmera aproxima.\nLia (com medo): Tem alguém lá fora!\n[Floresta escura com vagalumes]\nN: Ninguém dormiu naquela noite.'
-                  }
-                  onChange={(ev) => update({ script: ev.target.value })}
+                Título do episódio
+                <Input
+                  value={e.title}
+                  maxLength={80}
+                  onChange={(ev) => update({ title: ev.target.value })}
                 />
               </label>
-              <small>
-                [lugar] muda o cenário. Nome: é fala. N: é narração. O resto é ação e câmera. Escreva 2D ou 3D para
-                escolher o visual, e Personagens: para descrever o elenco, um por linha.
-              </small>
-              <Button
-                disabled={!e.script?.trim()}
-                onClick={() => {
-                  const text = e.script ?? ''
-                  const { scenes, cast, title, name } = readScript(text, s.actors)
-                  const asked = guess(text)
-                  if (scenes.length > 100) toast.error('Use até 100 cenas por episódio.')
-                  else if (cast.length > 20) toast.error('Use até 20 personagens por série.')
-                  else if (scenes.some((c) => c.line.length > 300 || c.action.length > 1000 || (c.place?.length ?? 0) > 500))
-                    toast.error('Há uma linha longa demais. Divida falas com mais de 300 caracteres.')
-                  else void replace(
-                      { scenes, title: title ?? e.title },
-                      {
-                        name: name ?? (s.name || (title ?? e.title).slice(0, 60)),
-                        kind: asked.kind ?? s.kind,
-                        style: asked.visual ? restyle(s.style, asked.visual) : s.style,
-                        actors: cast,
-                      },
-                    )
-                }}
-              >
-                Transformar em cenas
-              </Button>
-            </>
-          )}
           <div className="pair">
             <label>
               Visual da série
@@ -656,21 +678,11 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
           </div>
-          <small>O roteiro muda os dois quando diz, por exemplo, “2D infantil” ou “novela em 3D”.</small>
-          {(method === 'manual' || scenes.length > 0 || e.title) && (
-            <>
-              <label>
-                Título
-                <Input
-                  value={e.title}
-                  maxLength={80}
-                  onChange={(ev) => update({ title: ev.target.value })}
-                />
-              </label>
+          <small>Se o roteiro disser “2D infantil” ou “novela em 3D”, isso muda sozinho.</small>
               <details>
-                <summary>Continuidade da série · opcional</summary>
+                <summary>Lembrar para os próximos episódios</summary>
                 <label>
-                  Memória para os próximos episódios
+                  Resumo deste episódio
                   <Textarea
                     value={e.memory}
                     placeholder="O que aconteceu e o que ficou em aberto?"
@@ -679,26 +691,17 @@ function Editor({ initial }: { initial: Book }) {
                   />
                 </label>
               </details>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  if (!scenes.length) update({ scenes: [blank()] })
-                  go('cenas')
-                }}
-              >
-                {scenes.length ? 'Revisar cenas' : 'Criar primeira cena'}
-              </Button>
-            </>
-          )}
+          </aside>
         </TabsContent>
         <TabsContent value="cenas" className="step">
-          <div className="line">
-            <h3>Cenas · {scenes.length}</h3>
+          <div>
+            <h2>O que acontece em cada cena</h2>
+            <p>Já veio preenchido do roteiro. Mude só o que quiser.</p>
           </div>
-          <p>Descreva o que acontece. O que ficar em automático o Studio lê da sua descrição.</p>
           {!c && (
             <p className="empty">Nenhuma cena ainda. Crie um roteiro ou adicione a primeira cena.</p>
           )}
+          <div className="sceneDesk">
           <div className="scenes" role="group" aria-label="Escolher cena">
             {scenes.map((v, i) => (
               <Button variant="outline"
@@ -718,12 +721,13 @@ function Editor({ initial }: { initial: Book }) {
                   setCur(scenes.length)
                 }}
               >
-                + Cena
+                <Plus aria-hidden="true" /> Cena
               </Button>
             )}
           </div>
           {c && (
             <section key={at}>
+              <div className="step">
               <div className="line">
                 <strong>Cena {at + 1}</strong>
                 {c.line.trim() ? (
@@ -775,18 +779,25 @@ function Editor({ initial }: { initial: Book }) {
                   onChange={(ev) => scene(at, { line: ev.target.value })}
                 />
               </label>
-              <div className="pair">
+              <label>
+                Quem fala
+                <Choice
+                  label="Quem fala"
+                  value={c.who === 'N' || s.actors.some((a) => a.name === c.who) ? (c.who ?? '') : ''}
+                  options={[
+                    { value: '', label: 'Automático' },
+                    { value: 'N', label: 'Narrador' },
+                    ...s.actors.map((a) => ({ value: a.name, label: a.name })),
+                  ]}
+                  onValueChange={(v) => scene(at, { who: v })}
+                />
+              </label>
+              <details>
+                <summary>Câmera, emoção e quem aparece</summary>
+                <p>Em automático, o Studio decide pela descrição da cena.</p>
+              <div className="pair three">
                 {(
                   [
-                    [
-                      'Quem fala',
-                      'who',
-                      [
-                        { value: '', label: 'Automático' },
-                        { value: 'N', label: 'Narrador' },
-                        ...s.actors.map((a) => ({ value: a.name, label: a.name })),
-                      ],
-                    ],
                     ['Câmera', 'camera', cameras],
                     ['Movimento', 'move', moves],
                     ['Emoção', 'mood', moods],
@@ -822,8 +833,12 @@ function Editor({ initial }: { initial: Book }) {
                   )
                 })}
               </fieldset>
-              {!s.actors.length && <small>Adicione um personagem ao elenco para ver a cena.</small>}
+              </details>
+              </div>
+              <aside className="scenePreview">
+              {!s.actors.length && <small>Adicione um personagem para ver a cena.</small>}
               <Button
+                variant="secondary"
                 disabled={!s.actors.length}
                 onClick={() =>
                   task('Montando o quadro…', () =>
@@ -834,68 +849,124 @@ function Editor({ initial }: { initial: Book }) {
               >
                 Ver esta cena
               </Button>
-              {shots[sceneKey] && (
+              {shots[sceneKey] ? (
                 <figure className="shot">
                   <img src={shots[sceneKey].image} alt={'Prévia da cena ' + (at + 1)} />
                   <figcaption>Entendi: {shots[sceneKey].lido}</figcaption>
                 </figure>
+              ) : (
+                <div className="noShot"><ImageIcon aria-hidden="true" /></div>
               )}
+              </aside>
             </section>
           )}
-          <Button variant="secondary" onClick={() => go('montar')}>
-            Ir para a geração
-          </Button>
+          </div>
         </TabsContent>
-        <TabsContent value="montar" className="step">
-          <h3>Gerar episódio {num + 1}</h3>
-          <ul className="checks">
-            {(
-              [
-                ['Título', !!e.title.trim(), 'roteiro'],
-                ['Cenas no roteiro', scenes.length > 0, 'roteiro'],
-                ['Personagem no elenco', s.actors.length > 0, 'elenco'],
-              ] as const
-            ).map(([label, ok, target]) => (
-              <li key={target + label} data-ok={ok}>
-                {ok ? <CircleCheck aria-hidden="true" /> : <Circle aria-hidden="true" />}
-                <span>
-                  {label}
-                  <small>{ok ? 'Pronto' : 'Pendente'}</small>
-                </span>
-                {!ok && (
-                  <Button
-                    variant="secondary"
-                    aria-label={'Resolver: ' + label}
-                    onClick={() => go(target)}
-                  >
-                    Resolver
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
+        <TabsContent value="montar" className="step split">
+          <div className="step">
+          <div>
+            <h2>{e.title.trim() || 'Episódio ' + (num + 1)}</h2>
+            <p>
+              {scenes.length} {scenes.length === 1 ? 'cena' : 'cenas'} · {s.actors.length}{' '}
+              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {visual(s) === '2d' ? 'desenho 2D' : '3D'}
+            </p>
+          </div>
+          {!ready && (
+            <ul className="checks" aria-label="O que falta">
+              {(
+                [
+                  ['Dê um título ao episódio', !!e.title.trim(), 'roteiro'],
+                  ['Crie pelo menos uma cena', scenes.length > 0, 'roteiro'],
+                  ['Adicione um personagem', s.actors.length > 0, 'elenco'],
+                ] as const
+              )
+                .filter(([, ok]) => !ok)
+                .map(([label, , target]) => (
+                  <li key={label}>
+                    <Circle aria-hidden="true" />
+                    <span>{label}</span>
+                    <Button variant="secondary" aria-label={'Resolver: ' + label} onClick={() => goTo(target)}>
+                      Resolver
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+          )}
           <label className="check">
             <Checkbox checked={subs} onChange={(ev) => setSubs(ev.target.checked)} />{' '}
             Colocar legendas
           </label>
+          <AiVideo ai={ai} />
           <Button
-            disabled={!ready}
-            onClick={() =>
-              task('Enfileirando…', () =>
+            disabled={!ready || !ai.ready}
+            onClick={async () => {
+              if (ai.plan && !(await ask(`Gerar com IA pode gastar até ${dollars(ai.plan.limite)} do seu crédito na fal. Continuar?`, 'Gerar com IA'))) return
+              await task('Enfileirando…', () =>
                 starting(async () => {
                   await save()
-                  await api(root + '/gerar', { titulo: e.title, nicho: s.kind, visual: visual(s), actors: s.actors, scenes, subs })
+                  await api(root + '/gerar', { titulo: e.title, nicho: s.kind, visual: visual(s), actors: s.actors, scenes, subs, ia: ai.plan })
                   await client.invalidateQueries({ queryKey: ['projetos'] })
+                  await go({ to: '/' })
                 }),
               )
-            }
+            }}
           >
             Gerar episódio
           </Button>
           <small>
-            Vozes, animação e legendas são feitas neste PC. O vídeo fica na biblioteca até você decidir publicar.
+            {ai.plan ? 'Vozes, legendas e montagem' : 'Vozes, animação e legendas'} são feitas neste PC. O vídeo fica em Meus vídeos até você decidir publicar.
           </small>
+          </div>
+          {scenes.length > 0 && (
+            <aside className="step">
+              <h3>O que vai no vídeo</h3>
+              <ol className="recap">
+                {scenes.map((v, k) => (
+                  <li key={k}>
+                    <Button
+                      variant="ghost"
+                      aria-label={'Abrir cena ' + (k + 1)}
+                      onClick={() => {
+                        setCur(k)
+                        goTo('cenas')
+                      }}
+                    >
+                      <b>{k + 1}</b>
+                      <span>
+                        {v.line || v.action || 'Vazia'}
+                        <small>{v.line ? (v.who === 'N' ? 'Narrador' : v.who || 'Fala') : 'Sem fala'}</small>
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ol>
+            </aside>
+          )}
         </TabsContent>
+        <footer className="stepNav">
+          {here > 0 && (
+            <Button variant="ghost" onClick={() => goTo(STEPS[here - 1][0])}>
+              <ArrowLeft aria-hidden="true" /> {STEPS[here - 1][1]}
+            </Button>
+          )}
+          {step === 'roteiro' && !scenes.length && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                update({ scenes: [blank()] })
+                goTo('cenas')
+              }}
+            >
+              Prefiro montar cena por cena
+            </Button>
+          )}
+          {here < 3 && (step !== 'roteiro' || scenes.length > 0) && (
+            <Button className="next" onClick={() => goTo(STEPS[here + 1][0])}>
+              Próximo: {STEPS[here + 1][1]} <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+        </footer>
+        </div>
       </Tabs>
     </fieldset>
   )

@@ -73,6 +73,7 @@ def run(p,src,n,lo,hi,settings):
 
 dist=base/'frontend/dist'
 @app.get('/')
+@app.get('/cortes')
 @app.get('/agenda')
 @app.get('/lixeira')
 @app.get('/contas')

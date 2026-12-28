@@ -223,7 +223,7 @@ def resolver(series_actors,scenes):
         camera=s.get('camera')
         if camera not in CAMERAS:
             camera=found[0][1] if found else 'aberto' if n==0 or place_text!=previous or talker<0 else ('close','aproxima','lateral')[n%3]
-        out.append(dict(lugar=len(places)-1,who=talker,line=line,cast=present,camera=camera,seconds=s.get('seconds') or 0,
+        out.append(dict(acao=action,lugar=len(places)-1,who=talker,line=line,cast=present,camera=camera,seconds=s.get('seconds') or 0,
             moves={str(k):v for k,v in moves.items()},moods={str(k):v for k,v in moods.items()}))
         if talker>=0:speaker=talker
         cast=[i for i in present if moves.get(i)!='sai']

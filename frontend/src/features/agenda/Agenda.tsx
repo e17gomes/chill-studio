@@ -5,6 +5,7 @@ import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import {ask} from '../../components/Confirmation'
 import {api} from '../../lib/native'
+import { Link } from '@tanstack/react-router'
 import {Media} from '../../components/Media'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -425,7 +426,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
       : 'Confira a publicação no Buffer.'
     : conectado
       ? 'O envio requer confirmação.'
-      : 'Para agendar, conecte esta rede na aba Contas.'
+      : 'Para agendar, conecte esta rede em Contas.'
 
   return (
     <article className={`cartao ${item.rede} ${estado}${marcado ? ' marcado' : ''}`} hidden={oculto}>
@@ -449,7 +450,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
                 disabled={pendente}
                 onChange={(e) => onMarcar(e.target.checked)}
               />
-              Incluir no lote
+              Selecionar
             </label>
             <Button
               type="button"
@@ -498,12 +499,6 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
               {tamanho} de {limite} caracteres{temTitulo(item.rede) ? '' : ', com o título'}
             </small>
           </label>
-          {!bloqueado && (
-            <label className="opcao">
-              <Checkbox {...register('tagsAuto', { onChange: atualizarTags })} />
-              Hashtags automáticas por nicho
-            </label>
-          )}
         </div>
 
         <div className="programacao">
@@ -514,6 +509,8 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
             network={item.rede}
             change={(s) => setValue('quando', s, { shouldDirty: true, shouldValidate: true })}
           />
+          <details>
+            <summary>Mais opções · {NICHOS[nicho]}</summary>
           <label>
             Nicho
             <Choice
@@ -529,6 +526,12 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
               options={Object.entries(NICHOS).map(([value, label]) => ({ value, label }))}
             />
           </label>
+          {!bloqueado && (
+            <label className="opcao">
+              <Checkbox {...register('tagsAuto', { onChange: atualizarTags })} />
+              Hashtags automáticas do nicho
+            </label>
+          )}
           <div className="opcoes">
             <label className="opcao">
               <Checkbox {...register('ia')} />
@@ -543,6 +546,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
               {item.rede === 'youtube' ? 'Para crianças' : `Para crianças (só registro, não vai ao ${REDES[item.rede].curto})`}
             </label>
           </div>
+          </details>
           {!bloqueado && (
             <div className="acoes">
               <Button type="button" variant="secondary" onClick={() => void salvar(false)}>
@@ -569,8 +573,9 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
 function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: ReadonlySet<Copiavel>) => void }) {
   const [campos, setCampos] = useState<ReadonlySet<Copiavel>>(new Set())
   return (
-    <div className="copiar" role="group" aria-label="Copiar campos entre as versões">
-      <strong>Copiar campos</strong>
+    <details className="copiar">
+      <summary>Copiar textos entre as redes</summary>
+      <div role="group" aria-label="Copiar campos entre as versões">
       {(Object.keys(COPIAVEIS) as Copiavel[]).map((k) => (
         <label key={k} className="opcao">
           <Checkbox
@@ -590,7 +595,8 @@ function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: R
           {REDES[de].curto} → {redes.length === 2 ? REDES[redes.find((r) => r !== de)!].curto : 'demais'}
         </Button>
       ))}
-    </div>
+      </div>
+    </details>
   )
 }
 
@@ -620,7 +626,7 @@ function Conferencia({ revisao, fechar }: { revisao: Revisao; fechar: (ok: boole
                 <span>{a.destino}</span>
                 <span>{a.quando}</span>
                 {repetido && <em>Duplicado: este vídeo já foi enviado ou está em conferência nessa conta.</em>}
-                {!a.canal && <em>Conta ausente. Conecte na aba Contas.</em>}
+                {!a.canal && <em>Conta ausente. Conecte em Contas.</em>}
               </li>
             )
           })}
@@ -758,7 +764,7 @@ export default function Agenda() {
   return (
     <section className="agenda" inert={ocupado} aria-busy={ocupado || isFetching}>
       <header className="cabecalho">
-        <h1>Agenda</h1>
+        <h1>Publicar</h1>
         <small>
           <Clock size={15} aria-hidden="true" />
           Horário de Brasília · UTC−3
@@ -769,7 +775,7 @@ export default function Agenda() {
         <div className="vazio" role="status">
           {error ? (
             <>
-              <strong>Não foi possível carregar a agenda</strong>
+              <strong>Não foi possível carregar as publicações</strong>
               <p>{mensagem(error)}</p>
               <Button
                 type="button"
@@ -782,16 +788,68 @@ export default function Agenda() {
               </Button>
             </>
           ) : (
-            'Carregando agenda…'
+            'Carregando…'
           )}
         </div>
       ) : !itens.length ? (
         <div className="vazio">
-          <strong>Agenda vazia</strong>
-          <p>Na biblioteca, use “Salvar na fila” para preparar um vídeo.</p>
+          <strong>Nada para publicar ainda</strong>
+          <p>Abra um vídeo pronto e clique em “Preparar publicação”.</p>
+          <Button asChild>
+            <Link to="/">Ver meus vídeos</Link>
+          </Button>
         </div>
       ) : (
         <>
+          {!data.connected && (
+            <div className="aviso">
+              <p>Falta conectar suas redes. Até lá, os textos ficam salvos como rascunho.</p>
+              <Button asChild>
+                <Link to="/contas">Conectar contas</Link>
+              </Button>
+            </div>
+          )}
+
+          <div className="filtros">
+            <label className="opcao">
+              <Checkbox
+                checked={todos}
+                disabled={!disponiveis.length}
+                ref={(el) => {
+                  if (el) el.indeterminate = selecionados.length > 0 && !todos
+                }}
+                onChange={(e) =>
+                  setMarcados(new Set(e.target.checked ? disponiveis.map((i) => i.id) : []))
+                }
+              />
+              Selecionar todos
+            </label>
+            <Choice
+              label="Filtrar rede"
+              value={rede}
+              onValueChange={(v) => filtrar(v, progresso)}
+              options={[
+                { value: '', label: 'Todas as redes' },
+                ...TODAS.filter((r) => r === rede || itens.some((i) => i.rede === r)).map((r) => ({
+                  value: r,
+                  label: REDES[r].nome,
+                })),
+              ]}
+            />
+            <Choice
+              label="Filtrar status"
+              value={progresso}
+              onValueChange={(v) => filtrar(rede, v)}
+              options={[
+                { value: '', label: 'Todos os status' },
+                { value: 'draft', label: 'Rascunhos' },
+                { value: 'sent', label: 'Agendados' },
+                { value: 'error', label: 'Atenção' },
+              ]}
+            />
+          </div>
+
+          {selecionados.length > 0 && (
           <form
             className="lote"
             noValidate
@@ -802,7 +860,7 @@ export default function Agenda() {
             }
           >
             <div className="linha">
-              <h2>Programar em lote</h2>
+              <h2>Agendar vários de uma vez</h2>
               <p className="resumo" aria-live="polite">
                 {ocupado
                   ? 'Processando…'
@@ -837,50 +895,11 @@ export default function Agenda() {
             </Button>
             <footer>
               <span>
-                O mesmo vídeo recebe o mesmo horário em todas as redes. Distribuir horários só salva os
-                rascunhos.
+                Distribuir horários só preenche os rascunhos, com o mesmo horário em todas as redes. Nada é enviado.
               </span>
             </footer>
           </form>
-
-          <div className="filtros">
-            <label className="opcao">
-              <Checkbox
-                checked={todos}
-                disabled={!disponiveis.length}
-                ref={(el) => {
-                  if (el) el.indeterminate = selecionados.length > 0 && !todos
-                }}
-                onChange={(e) =>
-                  setMarcados(new Set(e.target.checked ? disponiveis.map((i) => i.id) : []))
-                }
-              />
-              Selecionar visíveis
-            </label>
-            <Choice
-              label="Filtrar rede"
-              value={rede}
-              onValueChange={(v) => filtrar(v, progresso)}
-              options={[
-                { value: '', label: 'Todas as redes' },
-                ...TODAS.filter((r) => r === rede || itens.some((i) => i.rede === r)).map((r) => ({
-                  value: r,
-                  label: REDES[r].nome,
-                })),
-              ]}
-            />
-            <Choice
-              label="Filtrar status"
-              value={progresso}
-              onValueChange={(v) => filtrar(rede, v)}
-              options={[
-                { value: '', label: 'Todos os status' },
-                { value: 'draft', label: 'Rascunhos' },
-                { value: 'sent', label: 'Agendados' },
-                { value: 'error', label: 'Atenção' },
-              ]}
-            />
-          </div>
+          )}
 
           <div className="lista">
             {/* Itens filtrados continuam montados para não perder edições. */}

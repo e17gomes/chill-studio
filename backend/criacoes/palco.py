@@ -1,6 +1,7 @@
 import json, subprocess, tempfile, traceback, re
 from pathlib import Path
 from backend import ROOT
+from backend.criacoes import ia
 
 base=ROOT/'motor'
 
@@ -53,7 +54,7 @@ def quadro(data):
 
 def render(p):
     p=p.resolve()
-    def state(s): (p/'estado').write_text(s)
+    def state(s): (p/'estado').write_text(s,encoding='utf8')
     def run(cmd,log):
         subprocess.run(list(map(str,cmd)),stdin=subprocess.DEVNULL,cwd=p,stdout=log,stderr=subprocess.STDOUT,
                        creationflags=0x08000000,check=True,timeout=14400) # 100 falas numa CPU ocupada passam de meia hora
@@ -65,15 +66,20 @@ def render(p):
             state('Renderizando em 3D')
             run(godot(p/'palco.json',p/'render.avi',data['frames']),log)
             if b'ERROR:' in (p/'motor.log').read_bytes(): raise RuntimeError('Falha no palco 3D. Confira motor.log')
+            cenas,recado=[],''
+            cfg=json.loads((p/'roteiro.json').read_text(encoding='utf8')).get('ia') if data.get('elenco') else None
+            if cfg:cenas,recado=ia.animar(p,data,cfg,ia.chave(p.parents[1]),state)
             state('Adicionando legendas')
             (p/'legenda.ass').write_text(captions(data['lines'] if data.get('subs',True) else []),encoding='utf8')
             out=p/'saida/clips'
             out.mkdir(parents=True,exist_ok=True)
-            run(['ffmpeg','-y','-v','error','-i','render.avi','-i','vozes.wav','-map','0:v:0','-map','1:a:0',
-                 '-vf','ass=legenda.ass','-c:v','libx264','-crf',17,'-preset','veryfast','-threads',3,
+            extras=[x for f,_,_ in cenas for x in ('-threads',1,'-i',f)]
+            run(['ffmpeg','-y','-v','error','-i','render.avi','-i','vozes.wav',*extras,'-filter_complex',ia.filtro(cenas),'-map','[v]','-map','1:a:0',
+                 '-c:v','libx264','-crf',17,'-preset','veryfast','-threads',3,
                  '-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','final.mp4'],log)
             (p/'final.mp4').replace(out/'episodio.mp4')
-        (p/'log').unlink(missing_ok=True)
+        if recado:(p/'log').write_text(recado,encoding='utf8')
+        else:(p/'log').unlink(missing_ok=True)
         state('Pronto')
     except Exception:
         (p/'log').write_text(traceback.format_exc(),encoding='utf8')

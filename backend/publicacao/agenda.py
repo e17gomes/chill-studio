@@ -5,7 +5,7 @@ from contextlib import closing
 from flask import request, abort, send_file
 import win32crypt
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import palco
+from backend.criacoes import palco, rapido
 from backend.publicacao import publicar
 from motor.roles import parts
 
@@ -38,20 +38,21 @@ def install(app,base,pool,clip):
     def episode():
         j=request.get_json()
         lines=[s.strip() for s in j['script'].splitlines() if s.strip()]
-        if not lines or len(lines)>100 or len(j['script'])>10000 or not 0<len(j['titulo'].strip())<=36 or j['nicho'] not in niches[1:]:abort(400)
+        if not lines or len(lines)>100 or len(j['script'])>10000 or not 0<len(j['titulo'].strip())<=36:abort(400)
         voices=tuple(g+str(n) for g in 'FM' for n in range(1,6))
         if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','M2') not in voices: abort(400)
-        if j.get('art','voxel') not in ('voxel','avatar','robots','cartoon2d'): abort(400)
-        if j.get('cenario','auto') not in ('auto','dia','floresta','noite','praia','cidade'): abort(400)
+        if j.get('dupla') not in rapido.DUPLAS: abort(400)
+        if j.get('cenario','auto') not in ('auto',*rapido.LUGARES): abort(400)
         plan=j.get('scenePlan')
-        if plan is not None and (not isinstance(plan,list) or len(plan)!=len(list(parts(j))) or any(x not in ('dia','floresta','noite','praia','cidade') for x in plan)): abort(400)
-        if j['nicho']=='novelas': j['art']='fruit'
+        if plan is not None and (not isinstance(plan,list) or len(plan)!=len(list(parts(j))) or any(x not in rapido.LUGARES for x in plan)): abort(400)
         if j.get('voiceA','F1') not in voices or j.get('voiceB','M4') not in voices: abort(400)
         if str(j.get('speed',1)) not in ('0.9','1','1.0','1.1'): abort(400)
         if any(not re.search(r'\w',text) for _,text,_ in parts(j)): abort(400)
         p=base/'projetos'/uuid.uuid4().hex
         p.mkdir()
-        save(p/'roteiro.json',j)
+        cast,places,scenes=rapido.montar(list(parts(j)),j['dupla'],j.get('cenario','auto'),plan)
+        save(p/'roteiro.json',dict(titulo=j['titulo'],nicho='animacoes',script=j['script'],mode=j.get('mode','auto'),speed=j.get('speed',1),
+            subs=True,visual='2d',elenco=cast,lugares=places,cenas=scenes))
         (p/'nome').write_text(j['titulo'],encoding='utf8')
         (p/'estado').write_text('Na fila')
         pool.submit(palco.render,p)
