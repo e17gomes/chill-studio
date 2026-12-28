@@ -204,6 +204,26 @@ func part(parent, pos: Vector3, px: Vector3i, painter: Callable, size := Vector3
     return n
 
 # ---------- elenco ----------
+func prop(parent, pos: Vector3, size: Vector3, c: String) -> Node3D:
+    acting = true
+    density = 8.0
+    var n := super(parent, pos, size, c)
+    acting = false
+    return n
+
+func quad_head(h: Node3D, p: Dictionary) -> Dictionary:
+    density = 5.0
+    var face := build_skull(h, p)
+    density = 9.0
+    return face
+
+func build_quad(p: Dictionary) -> Dictionary:
+    acting = true
+    density = 10.0
+    var a := super(p)
+    acting = false
+    return a
+
 func build_actor(p: Dictionary) -> Dictionary:
     acting = true
     var root := group(self, 0, 0, 0)

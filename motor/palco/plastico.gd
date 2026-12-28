@@ -220,6 +220,16 @@ func outfit(hips: Node3D, p: Dictionary, suit: String, wide: float):
         "vestido", "robe":
             shape(hips, "box", Vector3(0, 1.1, 0), Vector3(wide * 1.015, .12, .52), tone(suit, .35))
 
+func quad_head(h: Node3D, p: Dictionary) -> Dictionary:
+    snout = []
+    return super(h, p)
+
+func build_quad(p: Dictionary) -> Dictionary:
+    building = true
+    var a := super(p)
+    building = false
+    return a
+
 func build_head(h: Node3D, p: Dictionary, solid: String):
     if p.especie in ["humano", "esqueleto"]:
         shape(h, solid, Vector3.ZERO, Vector3(1.66, 1.5, 1.6), p.pele)
@@ -227,8 +237,16 @@ func build_head(h: Node3D, p: Dictionary, solid: String):
     else:
         super(h, p, solid)
 
-func hair(h: Node3D, p: Dictionary, _solid: String):
+func hair(h: Node3D, p: Dictionary, solid: String):
     super(h, p, "ball")
+    if p.cabelo in ["nenhum", "moicano"]:
+        return
+    # O corte comum só cobre topo e testa; de costas faltava a nuca.
+    if solid == "box":
+        shape(h, "box", Vector3(0, .12, -.74), Vector3(1.72, 1.3, .3), p.cabelo_cor)
+        shape(h, "box", Vector3(0, .58, -.14), Vector3(1.74, .5, 1.5), p.cabelo_cor)
+    else:
+        shape(h, "head", Vector3(0, .17, -.07), Vector3(1.7, 1.22, 1.62), p.cabelo_cor)
 
 func muzzle(_h: Node3D, c: String, nose: String, _w: float):
     snout = [c, nose]
@@ -245,7 +263,8 @@ func build_face(h: Node3D, p: Dictionary) -> Dictionary:
     if square:
         n.mesh = QuadMesh.new()
         n.mesh.size = Vector2(1.9, 1.5)
-        n.position = Vector3(0, -.02, .78)
+        # Um fio à frente da caixa (ou da tela do robô), senão o rosto fica dentro da cabeça.
+        n.position = Vector3(0, -.02, maxf(base.mesh.get_aabb().size.z * .5, .75 if p.especie == "robo" else 0.0) + .02)
     else:
         n.mesh = barrel(2.3)
         n.scale = base.scale * Vector3(1.012, 0, 1.012) + Vector3(0, 1.5, 0)
@@ -302,7 +321,7 @@ func mesh_for(kind: String) -> Mesh:
 func ground(p: Dictionary, c: Color):
     super(p, c)
     if not p.interior:
-        pins(Rect2(-9, -11, 18, 19), .045, c.lightened(.04).to_html(false))
+        pins(Rect2(-9, -11, 18, 25), .045, c.lightened(.04).to_html(false))
 
 # Bloco com pinos em cima, como peça de montar.
 func piece(at: Vector3, size: Vector3, c: String):

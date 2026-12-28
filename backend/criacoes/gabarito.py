@@ -48,7 +48,7 @@ CAMPOS DA SÉRIE
 - kind: "animacoes" (infantil) ou "novelas" (adulto).
 - actors: de 1 a 20 personagens.
   - name: até 40 caracteres.
-  - look: espécie, cores, cabelo, roupa e acessórios. Só aparência, sem personalidade.
+  - look: espécie, cores, cabelo, roupa e acessórios. Só aparência, sem personalidade. Para um bicho andar em quatro patas, escreva "de quatro patas".
   - voice: feminina ou masculina, e grave ou aguda.
 - episodes: um ou mais episódios.
 
@@ -62,11 +62,12 @@ CAMPOS DA CENA
 - action: o que se vê, em uma frase com o nome do personagem. Até 1000 caracteres.
 - who: nome de quem fala, ou "N" para narrador.
 - line: só a fala, sem o nome na frente. Até 300 caracteres. Use "" para silêncio.
-- cast: nomes de quem aparece, até 4.
+- cast: nomes de quem aparece, até 4. Se who não estiver em cast, só a voz dele é ouvida (narração).
 - camera: {', '.join(visual.CAMERAS)} ou "".
 - move: parado, {', '.join(visual.ACOES)} ou "".
 - mood: neutro, {', '.join(visual.EMOCOES)} ou "".
 - seconds: duração da cena sem fala: 4, 6 ou 8. Com fala use 0, a cena dura o tempo da fala.
+segura, entrega, encaixa e morde mostram o objeto como uma caixa, na cor escrita em action ("segura uma peça azul"). anda atravessa a cena.
 Em camera, move e mood, "" deixa o Studio escolher.
 
 O QUE O STUDIO SABE DESENHAR
@@ -76,7 +77,7 @@ Use estas palavras em look, place e action. O que estiver fora da lista é ignor
 - Roupas: {lista(visual.ROUPAS)}.
 - Acessórios: {lista(visual.ACESSORIOS)}.
 - Tamanho: gigante, alto, pequeno, bebê, gordinho, magro.
-- Cores: vermelho, azul, azul-marinho, azul-claro, turquesa, verde, verde-escuro, verde-claro, amarelo, laranja, roxo, lilás, rosa, vinho, marrom, bege, preto, branco, cinza, dourado, prateado, loiro, ruivo.
+- Cores: vermelho, azul, azul-marinho, azul-petróleo, azul-claro, turquesa, verde, verde-sálvia, verde-escuro, verde-claro, mostarda, amarelo, laranja, roxo, lilás, rosa, vinho, marrom, bege, preto, branco, cinza, dourado, prateado, loiro, ruivo.
 - Lugares: {lista(visual.LUGARES)}.
 - Objetos do lugar: {lista(visual.ITENS)}.
 - Clima: {lista(visual.CLIMAS)}.

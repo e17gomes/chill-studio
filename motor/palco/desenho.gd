@@ -117,6 +117,12 @@ func _draw():
     if s.spin:
         side = 0.0
     var head := inside(body, side * .05, 2.34, s.head, HEAD, HEAD)
+    if p.get("quatro", false):
+        draw_quad(body, side)
+        return
+    if s.move == "agacha":
+        body = body * Transform2D(0, v(1.06, .76), 0, Vector2.ZERO)
+        head = inside(body, side * .05, 2.34, s.head, HEAD, HEAD / .76)
     m = body
     behind(side)
     m = head
@@ -124,6 +130,8 @@ func _draw():
     m = body
     legs(side)
     torso(side)
+    if s.held != "" and s.move != "morde":
+        box(v(side * .1, 1.04), .64)
     for j in range(2):
         arm(j, side)
     m = head
@@ -136,6 +144,49 @@ func _draw():
         hair_front(side)
         eyebrows(side)
     on_head(side)
+    bite(side)
+
+func box(where: Vector2, size: float):
+    var c := Color(s.held)
+    fill(plate(where.x, where.y, size, size, .05), c)
+    line(PackedVector2Array([v(where.x - size * .34, where.y + size * .2), v(where.x + size * .34, where.y + size * .2)]), c.darkened(.25), .04)
+
+func bite(side: float):
+    if s.held != "" and (s.move == "morde" or p.get("quatro", false)):
+        box(v(side * .26, -.78), .62)
+
+# De lado, com o rosto virado para a câmera.
+func draw_quad(body: Transform2D, side: float):
+    var way: float = s.way
+    var low := .16 if s.move == "agacha" else 0.0
+    var coat := suit
+    m = inside(body, -way * .55, -low, 0, -way, 1)
+    behind(0)
+    m = inside(body, 0, 0, 0, way, 1)
+    for far in [true, false]:
+        for j in range(2):
+            var swing: float = s.legs[j] * (1 if far else -1)
+            if j == 1 and not far and s.move in ["acena", "aponta"]:
+                swing = 1.3 + .3 * sin(s.t * 10)
+            var hip := v([-.62, .38][j] + (.12 if far else 0.0), .8 - low)
+            var foot := hip + v(sin(swing) * .6, -maxf(.12, cos(swing) * .68 - low))
+            limb(PackedVector2Array([hip, foot]), skin.darkened(.18) if far else skin, .22)
+            fill(oval(foot.x + .05, foot.y - .02, .17, .1), skin.darkened(.25) if far else skin.darkened(.1))
+        if far:
+            fill(oval(-.12, .98 - low, .84, .42 * wide), coat)
+    for item in p.acessorios:
+        if item.tipo in ["cachecol", "gravata"]:
+            limb(curve([v(.36, 1.32 - low), v(.6, 1.12 - low), v(.78, .98 - low)]), tint(item), .16)
+    var down := .42 if s.move == "cheira" else 0.0
+    m = inside(body, way * .72, 1.55 - low - down, s.head, .62, .62)
+    var look := way * .45 + side * .2
+    hair_back(look)
+    skull(look)
+    face(look)
+    hair_front(look)
+    eyebrows(look)
+    on_head(look)
+    bite(look)
 
 func behind(side: float):
     var kind: String = p.especie
@@ -279,6 +330,10 @@ func arm(j: int, side: float):
     limb(path, skin, .19)
     if p.roupa != "nenhum":
         limb(path.slice(0, 11 if p.roupa in ["camisa", "vestido", "macacao"] else 16), sleeve, .23)
+    if s.move == "martela" and j == 1:
+        var out_way := (hand - elbow).normalized().rotated(-1.3 * k)
+        limb(PackedVector2Array([hand - out_way * .12, hand + out_way * .55]), Color("a9683f"), .08)
+        fill(plate(hand.x + out_way.x * .58, hand.y + out_way.y * .58, .2, .44, .04, out_way.angle()), Color("6b7280"))
     if p.roupa == "armadura":
         fill(oval(top.x + k * .03, top.y + .03, .22, .19), suit.lightened(.2))
     var way := (hand - elbow).normalized()
