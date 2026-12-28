@@ -4,6 +4,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
+import { useNavigate } from '@tanstack/react-router'
 import {
   Bookmark,
   Scissors,
@@ -12,87 +13,16 @@ import {
   RotateCcw,
   X,
   AudioLines,
-  Captions,
-  Frame,
 } from 'lucide-react'
-import { api, client, error } from '../../lib/api'
+import { api, client, error, starting } from '../../lib/api'
+import { config, defaults, styles, type Config } from './styles'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
-import { Card } from '../../components/ui/card'
-import { Badge } from '../../components/ui/badge'
 import { Slider } from '../../components/ui/slider'
 import { Switch } from '../../components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '../../components/ui/accordion'
 
-const rgb = z.string().regex(/^#[0-9a-f]{6}$/i)
-const config = z.object({
-  aspect: z.enum(['9:16', '4:5', '1:1']),
-  frame: z.enum(['face', 'blur', 'split']),
-  camera: z.enum(['left', 'right']),
-  share: z.number().min(25).max(55),
-  style: z.enum(['green', 'off']),
-  preset: z.enum(['bold', 'minimal', 'boxed']),
-  font: z.enum(['Arial', 'Impact', 'Verdana', 'Georgia']),
-  size: z.number().min(40).max(110),
-  position: z.number().min(15).max(82),
-  words: z.number().min(1).max(6),
-  outline: z.number().min(0).max(12),
-  accent: rgb,
-  color: rgb,
-  karaoke: z.boolean(),
-  upper: z.boolean(),
-  normalize: z.boolean(),
-  zoom: z.boolean(),
-  tighten: z.boolean(),
-  pause: z.number().min(20).max(150),
-  filtro: z.enum(['mute', 'mask', 'off']),
-  n: z.number().int().min(1).max(10),
-  lo: z.number().int().min(5).max(180),
-  hi: z.number().int().min(5).max(180),
-})
-type Config = z.infer<typeof config>
-const defaults: Config = {
-  aspect: '9:16',
-  frame: 'face',
-  camera: 'left',
-  share: 35,
-  style: 'green',
-  preset: 'bold',
-  font: 'Arial',
-  size: 82,
-  position: 58,
-  words: 3,
-  outline: 7,
-  accent: '#72ff26',
-  color: '#ffffff',
-  karaoke: true,
-  upper: true,
-  normalize: true,
-  zoom: false,
-  tighten: true,
-  pause: 45,
-  filtro: 'mute',
-  n: 3,
-  lo: 20,
-  hi: 50,
-}
-const styles: Record<string, Partial<Config>> = {
-  Chill: {},
-  Podcast: { position: 65, accent: '#ffcf32', words: 4, size: 74 },
-  Minimalista: {
-    preset: 'minimal',
-    position: 72,
-    size: 56,
-    outline: 2,
-    upper: false,
-    karaoke: false,
-    words: 5,
-    frame: 'blur',
-    tighten: false,
-  },
-  Gameplay: { preset: 'boxed', frame: 'split', size: 65, accent: '#65ecff', position: 43, zoom: true },
-}
 const storage = 'chill.cuts.v1'
 function saved() {
   try {
@@ -109,7 +39,7 @@ const stamp = z
   .trim()
   .regex(/^(?:\d{1,5}(?::[0-5]\d){0,2})?$/, 'Use segundos, mm:ss ou hh:mm:ss.')
 const schema = config
-  .extend({ mode: z.enum(['auto', 'manual']), start: stamp, end: stamp, url: z.string().trim() })
+  .extend({ mode: z.enum(['auto', 'manual']), revisar: z.boolean(), start: stamp, end: stamp, url: z.string().trim() })
   .refine((x) => x.lo <= x.hi, { path: ['lo'], message: 'A duração mínima excede a máxima.' })
   .refine(
     (x) =>
@@ -165,7 +95,7 @@ function Preview({ v, file, move }: { v: Values; file?: File; move: (value: numb
             <AudioLines />
           </div>
         )}
-        <div
+        {v.style !== 'off' && <div
           className="sampleText"
           style={{
             fontFamily: v.font,
@@ -186,16 +116,18 @@ function Preview({ v, file, move }: { v: Values; file?: File; move: (value: numb
               {word}{' '}
             </span>
           ))}
-        </div>
+        </div>}
       </div>
-      <small>Prévia aproximada · Arraste para posicionar</small>
+      <small>{v.style === 'off' ? 'Prévia aproximada, sem legenda' : 'Prévia aproximada. Arraste a legenda para mudar a altura.'}</small>
     </div>
   )
 }
 export default function Cuts() {
   const input = useRef<HTMLInputElement>(null)
   const [file, pick] = useState<File>()
-  const [tab, open] = useState('video')
+  const [styleName, setStyleName] = useState('')
+  const [opened, open] = useState<string[]>([])
+  const go = useNavigate()
   const {
     register,
     control,
@@ -206,7 +138,7 @@ export default function Cuts() {
     formState: { errors, isSubmitting },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { ...saved(), url: '', mode: 'auto', start: '', end: '' },
+    defaultValues: { ...saved(), url: '', mode: 'auto', revisar: false, start: '', end: '' },
   })
   const v = watch()
   function apply(c: Config) {
@@ -219,7 +151,7 @@ export default function Cuts() {
     pick(f)
     if (f) setValue('url', '')
   }
-  function toggle(k: 'upper' | 'karaoke' | 'zoom' | 'normalize' | 'tighten', label: string) {
+  function toggle(k: 'upper' | 'karaoke' | 'zoom' | 'normalize' | 'tighten' | 'revisar', label: string) {
     return (
       <div className="toggle">
         {label}
@@ -265,23 +197,39 @@ export default function Cuts() {
     for (const [k, x] of Object.entries(data)) body.append(k, String(x))
     if (file) body.append('file', file)
     try {
-      await api('/criar', body)
-      reset({ ...data, url: '', start: '', end: '' })
-      select()
-      open('video')
-      await client.invalidateQueries({ queryKey: ['projetos'] })
-      toast.success('Projeto adicionado à biblioteca.')
+      await starting(async () => {
+        await api('/criar', body)
+        await client.invalidateQueries({ queryKey: ['projetos'] })
+      })
+      await go({ to: '/' })
     } catch (e) {
       error(e)
     }
   }
+  const times = (
+    <div className="grid grid-cols-2 gap-3">
+      <label>
+        Início
+        <Input {...register('start')} placeholder="00:00" />
+      </label>
+      <label>
+        Fim
+        <Input {...register('end')} placeholder={v.mode === 'manual' ? 'Ex. 00:45' : 'Até o fim'} />
+      </label>
+    </div>
+  )
   return (
-    <Card className="cutCard">
-      <form className="cuts" onSubmit={handleSubmit(submit, () => open('video'))}>
-        <div className="line">
-          <h2>1. Escolha o vídeo</h2>
-          <Badge variant="secondary">{v.aspect} · PT-BR</Badge>
-        </div>
+    <>
+      <h1>Cortar vídeo</h1>
+      <form
+        className="cuts"
+        onSubmit={handleSubmit(submit, () => {
+          if (v.mode === 'auto') open((o) => [...new Set([...o, 'trecho'])])
+        })}
+      >
+        <div className="cutsMain panel">
+          <section>
+            <h2>Qual vídeo?</h2>
         <input
           type="file"
           hidden
@@ -317,110 +265,88 @@ export default function Cuts() {
             <Input {...register('url')} placeholder="https://youtu.be/…" aria-label="Link do YouTube" />
           </label>
         )}
-        <div className="line">
-          <strong>2. Escolha o estilo</strong>
-          <Button variant="ghost" type="button" size="sm" onClick={() => apply(saved())}>
-            <RotateCcw />
-            Meu padrão
-          </Button>
-        </div>
-        <div className="styles">
-          {Object.entries(styles).map(([name, c]) => (
-            <Button
-              key={name}
-              variant="secondary"
-              type="button"
-              size="sm"
-              onClick={() => {
-                apply({
-                  ...defaults,
-                  ...c,
-                  n: v.n,
-                  lo: v.lo,
-                  hi: v.hi,
-                  filtro: v.filtro,
-                  aspect: v.aspect,
-                })
-                toast.success('Estilo ' + name + ' aplicado.')
-              }}
-            >
-              {name}
-            </Button>
-          ))}
-        </div>
-        <strong className="formSection">3. Ajuste os cortes</strong>
-        <Tabs value={tab} onValueChange={open}>
-          <TabsList className="w-full">
-            <TabsTrigger value="video">
-              <Frame />
-              Vídeo
-            </TabsTrigger>
-            <TabsTrigger value="text">
-              <Captions />
-              Legendas
-            </TabsTrigger>
-            <TabsTrigger value="audio">
-              <AudioLines />
-              Ritmo
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="video">
+          </section>
+          <section>
+            <h2>O que cortar?</h2>
             <div className="pathChoice" role="group" aria-label="Seleção de trechos">
-              <button
-                type="button"
-                aria-pressed={v.mode === 'auto'}
-                onClick={() => setValue('mode', 'auto')}
-              >
+              <Button variant="ghost" type="button" aria-pressed={v.mode === 'auto'} onClick={() => setValue('mode', 'auto')}>
                 Melhores momentos
-              </button>
-              <button
-                type="button"
-                aria-pressed={v.mode === 'manual'}
-                onClick={() => setValue('mode', 'manual')}
-              >
+              </Button>
+              <Button variant="ghost" type="button" aria-pressed={v.mode === 'manual'} onClick={() => setValue('mode', 'manual')}>
                 Trecho exato
-              </button>
+              </Button>
             </div>
-            <small>
-              {v.mode === 'auto'
-                ? 'Escolha quantos cortes gerar e a duração de cada um.'
-                : 'Defina onde seu único corte começa e termina.'}
-            </small>
             {v.mode === 'auto' && (
-              <div className="grid grid-cols-3 gap-3">
-                {(['n', 'lo', 'hi'] as const).map((k, i) => (
-                  <label key={k}>
-                    {['Cortes', 'Mín. (s)', 'Máx. (s)'][i]}
-                    <Input
-                      type="number"
-                      min={i ? 5 : 1}
-                      max={i ? 180 : 10}
-                      required
-                      {...register(k, { valueAsNumber: true })}
+              <div className="durationControl">
+                <div className="durationHeading"><span>Duração dos cortes</span><strong>{v.lo}–{v.hi} s</strong></div>
+                <Controller
+                  control={control}
+                  name="lo"
+                  render={({ field: minField }) => (
+                    <Controller
+                      control={control}
+                      name="hi"
+                      render={({ field: maxField }) => (
+                        <Slider
+                          aria-label="Faixa de duração dos cortes em segundos"
+                          min={5}
+                          max={180}
+                          step={5}
+                          minStepsBetweenThumbs={1}
+                          value={[minField.value, maxField.value]}
+                          onValueChange={([lo, hi]) => {
+                            minField.onChange(lo)
+                            maxField.onChange(hi)
+                          }}
+                        />
+                      )}
                     />
-                  </label>
-                ))}
+                  )}
+                />
+                <div className="durationEnds"><span>5 s</span><span>3 min</span></div>
+                <div className="durationCount">
+                  <span>Quantidade</span>
+                  <Controller
+                    control={control}
+                    name="n"
+                    render={({ field }) => (
+                      <Select value={String(field.value)} onValueChange={(x) => field.onChange(Number(x))}>
+                        <SelectTrigger aria-label="Quantidade de cortes"><SelectValue /></SelectTrigger>
+                        <SelectContent>{Array.from({ length: 10 }, (_, i) => <SelectItem key={i + 1} value={String(i + 1)}>{i + 1} {i === 0 ? 'corte' : 'cortes'}</SelectItem>)}</SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
               </div>
             )}
+            {v.mode === 'auto' && toggle('revisar', 'Quero escolher os trechos antes de gerar')}
+            {v.mode === 'manual' && (
+              <>
+                {times}
+                <small>Use mm:ss ou hh:mm:ss, de 2 segundos a 3 minutos. As pausas serão preservadas.</small>
+              </>
+            )}
+          </section>
+          <section>
+            <h2>Como vai ficar?</h2>
             <div className="grid grid-cols-2 gap-3">
               <label>
-                Início
-                <Input {...register('start')} placeholder="00:00" />
+                Estilo
+          <Select value={styleName} onValueChange={(name) => {
+            const custom = JSON.parse(localStorage.getItem('chill.styles') || '{}') as Record<string, Partial<Config>>
+            const preset = {...styles, ...custom}[name]
+            if (!preset) return
+            apply({...defaults,...preset,n:v.n,lo:v.lo,hi:v.hi,filtro:v.filtro,aspect:v.aspect})
+            setStyleName(name)
+            toast.success('Estilo ' + name + ' aplicado.')
+          }}>
+            <SelectTrigger aria-label="Estilo do vídeo"><SelectValue placeholder="Padrão" /></SelectTrigger>
+            <SelectContent>
+              {Object.keys(styles).map((name)=><SelectItem key={name} value={name}>{name}</SelectItem>)}
+              {Object.keys(JSON.parse(localStorage.getItem('chill.styles') || '{}') as Record<string,Partial<Config>>).map((name)=><SelectItem key={name} value={name}>{name} · salvo</SelectItem>)}
+            </SelectContent>
+          </Select>
               </label>
-              <label>
-                Fim
-                <Input
-                  {...register('end')}
-                  placeholder={v.mode === 'manual' ? 'Ex. 00:45' : 'Até o fim'}
-                />
-              </label>
-            </div>
-            <small>
-              {v.mode === 'manual'
-                ? 'Use mm:ss ou hh:mm:ss. As pausas serão preservadas.'
-                : 'Opcional · limite a busca a uma parte do vídeo (mm:ss).'}
-            </small>
-            <div className="grid grid-cols-2 gap-3">
               <label>
                 Formato
                 <Controller
@@ -441,6 +367,24 @@ export default function Cuts() {
                   )}
                 />
               </label>
+            </div>
+          </section>
+          <section>
+            <h2>Ajustes finos</h2>
+            <p>Opcional. Já vem pronto para usar.</p>
+            <Accordion type="multiple" value={opened} onValueChange={open}>
+              {v.mode === 'auto' && (
+                <AccordionItem value="trecho">
+                  <AccordionTrigger>Procurar só em uma parte do vídeo</AccordionTrigger>
+                  <AccordionContent className="grid gap-4">
+                    {times}
+                    <small>Use mm:ss. Em branco, procura no vídeo inteiro.</small>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+              <AccordionItem value="quadro">
+                <AccordionTrigger>Enquadramento</AccordionTrigger>
+                <AccordionContent className="grid gap-4">
               <label>
                 Enquadramento
                 <Controller
@@ -456,12 +400,18 @@ export default function Cuts() {
                         { value: 'face', label: 'Seguir rosto' },
                         { value: 'blur', label: 'Fundo desfocado' },
                         { value: 'split', label: 'Tela dividida' },
+                        { value: 'interview', label: 'Entrevista' },
                       ]}
                     />
                   )}
                 />
               </label>
-            </div>
+            {v.frame === 'interview' && (
+              <small>
+                Para duas pessoas lado a lado: mostra quem fala, a dupla ou o quadro inteiro. Para corrigir por
+                trecho, ative a revisão.
+              </small>
+            )}
             {v.frame === 'split' && (
               <>
                 <label>
@@ -486,21 +436,23 @@ export default function Cuts() {
                 {slider('share', 'Espaço da câmera', 25, 55, '%')}
               </>
             )}
-          </TabsContent>
-          <TabsContent value="text">
-            <div className="toggle">
-              Incluir legendas
-              <Switch
-                aria-label="Incluir legendas"
-                checked={v.style !== 'off'}
-                onCheckedChange={(x) => setValue('style', x ? 'green' : 'off')}
-              />
-            </div>
-            {v.style === 'off' ? (
-              <small>O arquivo SRT continua disponível no projeto.</small>
-            ) : (
-              <>
-                <Preview v={v} file={file} move={(x) => setValue('position', x)} />
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="legenda">
+                <AccordionTrigger>Legendas</AccordionTrigger>
+                <AccordionContent className="grid gap-4">
+                  <div className="toggle">
+                    Incluir legendas
+                    <Switch
+                      aria-label="Incluir legendas"
+                      checked={v.style !== 'off'}
+                      onCheckedChange={(x) => setValue('style', x ? 'green' : 'off')}
+                    />
+                  </div>
+                  {v.style === 'off' ? (
+                    <small>O arquivo SRT continua disponível no projeto.</small>
+                  ) : (
+                    <>
                 <div className="grid grid-cols-2 gap-3">
                   <label>
                     Estilo
@@ -552,21 +504,17 @@ export default function Cuts() {
                 </div>
                 {slider('size', 'Tamanho', 40, 110, ' px')}
                 {slider('position', 'Posição vertical', 15, 82, '%')}
-                <Accordion type="single" collapsible>
-                  <AccordionItem value="mais">
-                    <AccordionTrigger>Ajustes de texto</AccordionTrigger>
-                    <AccordionContent className="grid gap-4">
                       {slider('words', 'Palavras por linha', 1, 6)}
                       {slider('outline', 'Contorno', 0, 12, ' px')}
                       {toggle('upper', 'Letras maiúsculas')}
                       {toggle('karaoke', 'Destacar palavra falada')}
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
-              </>
-            )}
-          </TabsContent>
-          <TabsContent value="audio">
+                    </>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="som">
+                <AccordionTrigger>Som e ritmo</AccordionTrigger>
+                <AccordionContent className="grid gap-4">
             {v.mode === 'auto' ? (
               <>
                 {toggle('tighten', 'Encurtar pausas')}
@@ -598,29 +546,62 @@ export default function Cuts() {
               />
             </label>
             <small>Confira a prévia antes de publicar. O filtro depende da transcrição.</small>
-          </TabsContent>
-        </Tabs>
-        {Object.keys(errors).length > 0 && <p role="alert">{Object.values(errors)[0]?.message}</p>}
-        <div className="footerCut">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              const c = config.safeParse(v)
-              if (!c.success || v.lo > v.hi) return toast.error('Confira os ajustes.')
-              localStorage.setItem(storage, JSON.stringify(c.data))
-              toast.success('Preferências salvas neste navegador.')
-            }}
-          >
-            <Bookmark />
-            Salvar padrão
-          </Button>
-          <Button disabled={isSubmitting}>
-            <Scissors />
-            {isSubmitting ? 'Enviando…' : v.mode === 'manual' ? 'Gerar trecho' : 'Gerar cortes'}
-          </Button>
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="guardar">
+                <AccordionTrigger>Guardar estes ajustes</AccordionTrigger>
+                <AccordionContent className="grid gap-4">
+          <div className="saveStyle">
+            <Input aria-label="Nome do estilo" placeholder="Nome do estilo" value={styleName.startsWith('novo:')?styleName.slice(5):''} onChange={e=>setStyleName('novo:'+e.target.value)} />
+            <Button type="button" variant="secondary" disabled={!styleName.startsWith('novo:')||!styleName.slice(5).trim()} onClick={()=>{
+              const name=styleName.slice(5).trim().slice(0,32)
+              const custom=JSON.parse(localStorage.getItem('chill.styles')||'{}') as Record<string,Partial<Config>>
+              custom[name]=Object.fromEntries(Object.entries(v).filter(([key])=>key!=='url')) as Partial<Config>
+              localStorage.setItem('chill.styles',JSON.stringify(custom))
+              setStyleName(name)
+              toast.success('Estilo salvo.')
+            }}>Salvar estilo</Button>
+          </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        const c = config.safeParse(v)
+                        if (!c.success || v.lo > v.hi) return toast.error('Confira os ajustes.')
+                        localStorage.setItem(storage, JSON.stringify(c.data))
+                        toast.success('Os próximos cortes já abrem com estes ajustes.')
+                      }}
+                    >
+                      <Bookmark />
+                      Usar sempre
+                    </Button>
+                    <Button variant="ghost" type="button" onClick={() => apply(saved())}>
+                      <RotateCcw /> Voltar ao meu padrão
+                    </Button>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </section>
         </div>
+        <aside className="cutsSide">
+          <Preview v={v} file={file} move={(x) => setValue('position', x)} />
+          {Object.keys(errors).length > 0 && <p role="alert">{Object.values(errors)[0]?.message}</p>}
+          <Button size="lg" disabled={isSubmitting}>
+            <Scissors />
+            {isSubmitting
+              ? 'Enviando…'
+              : v.mode === 'manual'
+                ? 'Gerar trecho'
+                : v.revisar
+                  ? 'Procurar trechos'
+                  : v.n === 1
+                    ? 'Gerar 1 corte'
+                    : `Gerar ${v.n} cortes`}
+          </Button>
+        </aside>
       </form>
-    </Card>
+    </>
   )
 }

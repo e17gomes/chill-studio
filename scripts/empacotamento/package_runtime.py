@@ -19,8 +19,8 @@ with ZipFile(out/'Studio.zip','w',ZIP_DEFLATED,compresslevel=1) as z:
  for v in ['.venv','motor/voz']:
     z.write(v+'/Scripts/python.exe')
     tree(v+'/Lib/site-packages',v+'/Lib/site-packages',('pip','playwright','pytest'))
- for v in ['clipsmith/scripts','clipsmith/assets','motor/palco','motor/Rhubarb-Lip-Sync-1.14.0-Windows']:tree(v,v)
- for v in ['clipsmith/config.default.yaml','clipsmith/LICENSE','motor/*.py','motor/Godot*.exe','motor/*.onnx','motor/*.bin']:
+ for v in ['clipsmith/scripts','clipsmith/assets','motor/palco','motor/supertonic3','motor/Rhubarb-Lip-Sync-1.14.0-Windows']:tree(v,v)
+ for v in ['clipsmith/config.default.yaml','clipsmith/LICENSE','motor/*.py','motor/Godot*.exe']:
     for f in Path().glob(v):z.write(f)
  for exe in ['ffmpeg.exe','ffprobe.exe']:z.write(shutil.which(exe),'bin/'+exe)
  tree(Path.home()/'.cache/huggingface/hub/models--Systran--faster-whisper-base','hf/hub/models--Systran--faster-whisper-base')

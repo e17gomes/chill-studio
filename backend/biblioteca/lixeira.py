@@ -77,7 +77,7 @@ def install(app,base,lock):
         with lock:
             if not re.fullmatch('[a-f0-9]{32}',id):abort(404)
             proj=valid(jobs/id)
-            if (proj/'estado').read_text() not in ('Pronto','Sem cortes','Erro','Interrompido'):
+            if (proj/'estado').read_text(encoding='utf8') not in ('Pronto','Sem cortes','Erro','Interrompido','Aguardando revisão'):
                 return {'error':'O projeto ainda está em processamento.'},409
             if name is None:
                 return store('Projeto',(proj/'nome').read_text(encoding='utf8'),[proj])
@@ -85,6 +85,7 @@ def install(app,base,lock):
             if clip.suffix!='.mp4':abort(400)
             paths=[clip]
             if clip.with_suffix('.srt').exists():paths.append(valid(clip.with_suffix('.srt')))
+            paths+=[valid(x) for x in (proj/'edicoes'/(clip.stem+'.json'),proj/'capas'/clip.stem) if x.exists()]
             return store('Vídeo',name,paths)
 
     @app.post('/restaurar/<id>')

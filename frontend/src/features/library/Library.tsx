@@ -1,45 +1,70 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import {ask} from '../../components/Confirmation'
 import {ProjectIcon} from './ProjectIcon'
 import {native} from '../../lib/native'
 import {Media} from '../../components/Media'
-import { ArrowLeft, ChevronRight, Search, Star, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { ArrowLeft, Captions, Check, Clapperboard, Image as ImageIcon, Scissors, Search, Star, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
-import { Download, Trash2, CalendarPlus, RotateCcw, FolderOpen, Film, LoaderCircle } from 'lucide-react'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { Download, Trash2, CalendarPlus, RotateCcw, LoaderCircle } from 'lucide-react'
 import { api, client, discard, error, path, restore, update, type Project, type Waste } from '../../lib/api'
 import { toast } from 'sonner'
 import { Badge } from '../../components/ui/badge'
-import { ScrollArea } from '../../components/ui/scroll-area'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
+import { finished, projectsQuery } from './useProjects'
+import { CaptionEditor } from './CaptionEditor'
+import { CoverEditor } from './CoverEditor'
+import { ReviewProject } from '../cuts/ReviewProject'
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 
-const finished = ['Pronto', 'Erro', 'Sem cortes', 'Interrompido']
+const badges: Record<string, 'success' | 'danger' | 'warning'> = { ok: 'success', erro: 'danger', alerta: 'warning' }
 const tones: Record<string, string> = {
   Pronto: 'ok',
+  'Aguardando revisão': 'alerta',
   Erro: 'erro',
   'Sem cortes': 'alerta',
   Interrompido: 'alerta',
 }
-const steps: Record<string, string> = {
-  loudness: 'Analisando áudio',
-  transcribe: 'Transcrevendo',
-  render: 'Renderizando',
-  download: 'Baixando',
-  faces: 'Localizando rostos',
-  qa: 'Verificando',
-  signals: 'Analisando cenas',
+const cutSteps=[['download','Baixando'],['loudness','Analisando áudio'],['transcribe','Transcrevendo'],['signals','Escolhendo trechos'],['render','Renderizando'],['qa','Verificando']]
+const creationSteps=[['Carregando vozes','Preparando falas'],['Renderizando em 3D','Renderizando animação'],['Adicionando legendas','Sincronizando legendas']]
+function progress(p: Project) {
+  const sequence = p.tipo === 'criacao' ? creationSteps : cutSteps
+  const found = p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
+  const at = sequence.findIndex(([key]) => (p.tipo === 'criacao' ? p.estado.includes(key) : found?.[1] === key))
+  return {
+    sequence,
+    active: Math.max(0, at),
+    label: sequence[at]?.[1] ?? (p.estado === 'Processando' ? 'Fazendo' : p.estado),
+    percent: found ? Math.round(Number(found[2])) : undefined,
+  }
+}
+function ProgressChecklist({ project: p }: { project: Project }) {
+  const { sequence, active, percent } = progress(p)
+  return (
+    <ol className="processChecklist" aria-label={'Etapas: ' + p.estado}>
+      {sequence.map(([key, label], i) => (
+        <li key={key} data-state={i < active ? 'done' : i === active ? 'current' : 'upcoming'}>
+          <i aria-hidden="true">{i < active && <Check />}</i>
+          <span>{label}</span>
+          {i === active && percent !== undefined && <b>{percent}%</b>}
+        </li>
+      ))}
+    </ol>
+  )
 }
 function Clip({ project: p, name }: { project: Project; name: string }) {
   const copy = p.sugestoes?.[name],
     src = path(p, name)
   const go = useNavigate()
   const [busy, setBusy] = useState(false)
+  const [editor, edit] = useState<'legendas' | 'capa'>()
   async function draft() {
     setBusy(true)
     try {
       await api('/fila/' + src, {})
       await client.invalidateQueries({ queryKey: ['agenda'] })
-      toast.success('Confira os destinos na Agenda.')
+      toast.success('Confira o texto e o horário antes de agendar.')
       await go({ to: '/agenda' })
     } catch (e) {
       error(e)
@@ -48,26 +73,36 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
     }
   }
   return (
-    <div className="clip">
+    <div className="clip panel">
       <Media src={'/video/' + src + '#t=0.2'} controls preload="metadata" playsInline />
       <div className="flex flex-col items-start gap-3 min-w-0">
         <h3>{copy?.titulo || name}</h3>
         <p>{copy?.texto}</p>
         <div className="flex flex-wrap gap-2 mt-auto">
-          <button className="primary" disabled={busy} onClick={draft}>
+          <Button disabled={busy} onClick={draft}>
             <CalendarPlus />
-            Salvar na fila
-          </button>
-          <button
-            className="secondary"
+            Preparar publicação
+          </Button>
+          {p.tipo === 'corte' && (
+            <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('legendas')}>
+              <Captions />
+              Editar legendas
+            </Button>
+          )}
+          <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('capa')}>
+            <ImageIcon />
+            Editar capa
+          </Button>
+          <Button
+            variant="secondary" size="icon"
             onClick={()=>native<string>({route:'/video/'+src,download:true}).then(name=>toast.success(name+' salvo em Downloads')).catch(error)}
             aria-label="Baixar MP4"
             title="Baixar MP4"
           >
             <Download />
-          </button>
-          <button
-            className="dangerIcon"
+          </Button>
+          <Button
+            variant="danger" size="icon"
             disabled={busy}
             title="Excluir vídeo"
             aria-label="Excluir vídeo"
@@ -79,44 +114,136 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
             }
           >
             <Trash2 />
-          </button>
+          </Button>
         </div>
       </div>
+      {editor === 'legendas' && <CaptionEditor project={p} name={name} close={() => edit(undefined)} />}
+      {editor === 'capa' && <CoverEditor project={p} name={name} close={() => edit(undefined)} />}
     </div>
   )
 }
 
 function Clips({ project }: { project: Project }) {
   const [all, setAll] = useState(false)
-  const limit = 3
+  const limit = 6
   return (
-    <>
+    <div className="clips">
       {project.clips.slice(0, all ? undefined : limit).map((name) => (
         <Clip key={name} project={project} name={name} />
       ))}
       {project.clips.length > limit && (
-        <button className="secondary w-full mt-4" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button variant="secondary" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Mostrar menos' : 'Mostrar todos os ' + project.clips.length + ' vídeos'}
-        </button>
+        </Button>
       )}
-    </>
+    </div>
   )
 }
 
+function Card({ project: p, fav, pin }: { project: Project; fav: boolean; pin: () => void }) {
+  const go = useNavigate()
+  const done = finished.includes(p.estado)
+  const stage = progress(p)
+  return (
+    <div className="folderRow" data-error={p.estado === 'Erro'} data-type={p.tipo}>
+      <button className="folderOpen" aria-label={'Abrir projeto ' + p.nome} onClick={() => void go({ to: '/', hash: p.id })}>
+        <span className="folderThumb">
+          {p.clips[0] ? (
+            <Media src={'/video/' + path(p, p.clips[0]) + '#t=0.5'} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" />
+          ) : (
+            <ProjectIcon id={p.id} creation={p.tipo === 'criacao'} />
+          )}
+        </span>
+        <span className="folderText">
+          <strong title={p.nome}>{p.nome}</strong>
+          {done ? (
+            <small>
+              {p.tipo === 'criacao' ? 'Episódio' : 'Cortes'}
+              {p.clips.length > 0 && ` · ${p.clips.length} ${p.clips.length === 1 ? 'vídeo' : 'vídeos'}`}
+            </small>
+          ) : (
+            <small>
+              {stage.label}
+              {stage.percent !== undefined && ` · ${stage.percent}%`}
+            </small>
+          )}
+          {!done && <progress aria-label={'Progresso de ' + p.nome} max={100} value={stage.percent} />}
+          {done && p.estado !== 'Pronto' && <Badge variant={badges[tones[p.estado]] ?? 'secondary'}>{p.estado}</Badge>}
+        </span>
+      </button>
+      <Button
+        variant="secondary" size="icon-sm" className="pin"
+        aria-label={(fav ? 'Desafixar ' : 'Fixar ') + p.nome}
+        title={fav ? 'Desafixar' : 'Fixar no topo'}
+        aria-pressed={fav}
+        onClick={pin}
+      >
+        <Star fill={fav ? 'currentColor' : 'none'} />
+      </Button>
+    </div>
+  )
+}
+
+function OpenProject({ project: p }: { project: Project }) {
+  const done = finished.includes(p.estado)
+  const stage = progress(p)
+  return (
+    <article className="project">
+      <Button variant="ghost" className="upFolder" asChild>
+        <Link to="/">
+          <ArrowLeft />
+          Meus vídeos
+        </Link>
+      </Button>
+      <div className="line">
+        <h1 className="min-w-0 break-words">{p.nome}</h1>
+        {p.estado !== 'Pronto' && done && <Badge variant={badges[tones[p.estado]] ?? 'secondary'}>{p.estado}</Badge>}
+        {done && (
+          <Button
+            className="ml-auto"
+            title="Excluir projeto"
+            aria-label="Excluir projeto"
+            variant="danger" size="icon"
+            onClick={() =>
+              discard(
+                '/excluir/projeto/' + p.id,
+                'Mover o projeto “' + p.nome + '” com todos os vídeos e arquivos de trabalho para a lixeira?',
+              )
+            }
+          >
+            <Trash2 />
+          </Button>
+        )}
+      </div>
+      {p.estado === 'Pronto' ? (
+        <>
+          {p.tipo === 'criacao' && p.msg && <p>{p.msg}</p>}
+          <Clips project={p} />
+          {!p.clips.length && <p>Sem vídeos. Confira a lixeira para restaurar um corte.</p>}
+        </>
+      ) : p.estado === 'Aguardando revisão' ? (
+        <ReviewProject project={p} />
+      ) : done ? (
+        <p>{p.msg}</p>
+      ) : (
+        <div className="panel grid gap-4" role="status">
+          <ProgressChecklist project={p} />
+          <progress aria-label={'Progresso de ' + p.nome} max={100} value={stage.percent} />
+          <p>Pode sair desta tela. O vídeo continua sendo feito.</p>
+        </div>
+      )}
+    </article>
+  )
+}
+
+const page = 24
 export function Library() {
   const [tab, setTab] = useState('todos')
-  const { data, isError } = useQuery({
-    queryKey: ['projetos'],
-    queryFn: () => api<Project[]>('/lista'),
-    refetchInterval: (q) => (q.state.data?.some((p) => !finished.includes(p.estado)) ? 3000 : false),
-  })
-  const groups = [
-    { id: 'todos', label: 'Todos', projects: data },
-    { id: 'corte', label: 'Cortes', projects: data?.filter((p) => p.tipo === 'corte') },
-    { id: 'criacao', label: 'Criações', projects: data?.filter((p) => p.tipo === 'criacao') },
-  ]
-  const [selected, choose] = useState('')
+  const { data, isError } = useQuery(projectsQuery)
+  // O projeto aberto fica no endereço: o botão voltar e o menu trazem a lista de novo.
+  const selected = useLocation({ select: (l) => l.hash })
   const [search, find] = useState('')
+  const [shown, show] = useState(page)
   const [stars, setStars] = useState<string[]>(() => {
     try {
       const x = JSON.parse(localStorage.getItem('chill.favorites') || '[]')
@@ -125,212 +252,112 @@ export function Library() {
       return []
     }
   })
-  const focus = useRef<HTMLDivElement>(null)
-  function enter(id: string) {
-    choose(id)
-    requestAnimationFrame(() => {
-      const el = focus.current
-      if (!el) return
-      el.focus({ preventScroll: true })
-      el.querySelector('[data-slot=scroll-area-viewport]')?.scrollTo(0, 0)
-      if (el.getBoundingClientRect().top < 78 || el.getBoundingClientRect().top > innerHeight * 0.5)
-        el.scrollIntoView({ block: 'start' })
-    })
-  }
+  const current = data?.find((p) => p.id === selected)
+  useEffect(() => {
+    document.querySelector('.appScroll > [data-slot=scroll-area-viewport]')?.scrollTo(0, 0)
+  }, [current?.id])
+  if (current) return <OpenProject key={current.id} project={current} />
   const normalize = (t: string) => t.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '')
-  const results = groups
-    .find((g) => g.id === tab)
-    ?.projects?.filter((p) =>
+  const results = (data ?? [])
+    .filter((p) => tab === 'todos' || p.tipo === tab)
+    .filter((p) =>
       normalize([p.nome, ...Object.values(p.sugestoes ?? {}).map((x) => x.titulo)].join(' ')).includes(
         normalize(search.trim()),
       ),
     )
     .sort((a, b) => Number(stars.includes(b.id)) - Number(stars.includes(a.id)))
-  const current = data?.find((p) => p.id === selected)
-  const visible = current ? [current] : []
   return (
-    <div className="shelf panel" tabIndex={-1} ref={focus}>
-      <div className="line">
-        <h2>
-          <FolderOpen aria-hidden="true" /> Biblioteca
-        </h2>
-        <small>
-          {data?.length ?? '–'} {data?.length === 1 ? 'projeto' : 'projetos'}
-        </small>
+    <div className="shelf">
+      <div className="line flex-wrap">
+        <h1>Meus vídeos</h1>
+        {!!data?.length && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" asChild>
+              <Link to="/cortes"><Scissors /> Cortar vídeo</Link>
+            </Button>
+            <Button variant="secondary" asChild>
+              <Link to="/criacoes"><Clapperboard /> Criar episódio</Link>
+            </Button>
+          </div>
+        )}
       </div>
-      <Tabs
-        className="library"
-        value={tab}
-        onValueChange={(v) => {
-          setTab(v)
-          choose('')
-          find('')
-        }}
-      >
-        <TabsList aria-label="Filtrar biblioteca">
-          {groups.map((g) => (
-            <TabsTrigger key={g.id} value={g.id}>
-              {g.label}
-              <span className="text-xs opacity-75">{g.projects?.length ?? '–'}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <ScrollArea className="libraryScroll" key={tab} type="auto">
-          <TabsContent value={tab} className="space-y-4 min-w-0">
-            {isError && <p role="alert">Não foi possível consultar a biblioteca.</p>}
-            {!data && !isError && (
-              <div className="panel blank" role="status">
-                <LoaderCircle className="animate-spin" />
-                Carregando biblioteca…
-              </div>
-            )}
-            {current ? (
-              <button className="upFolder" onClick={() => enter('')}>
-                <ArrowLeft />
-                Voltar aos projetos
-              </button>
-            ) : (
-              <>
-                <div className="projectSearch">
-                  <Search aria-hidden="true" />
-                  <input
-                    type="search"
-                    aria-label="Buscar projeto ou vídeo"
-                    placeholder="Buscar projeto ou vídeo"
-                    value={search}
-                    onChange={(ev) => find(ev.target.value)}
-                  />
-                  {search && (
-                    <button aria-label="Limpar busca" onClick={() => find('')}>
-                      <X />
-                    </button>
-                  )}
-                </div>
-                {results?.length === 0 && search && <p>Nenhum projeto encontrado. Tente outro nome.</p>}
-                {!!results?.length && (
-                  <div className="folderList">
-                    {results.map((p) => {
-                      const fav = stars.includes(p.id),
-                        stage = p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
-                      return (
-                        <div key={p.id} className="folderRow" data-error={p.estado==="Erro"} data-type={p.tipo}>
-                          <button
-                            className="folderOpen"
-                            aria-label={'Abrir projeto ' + p.nome}
-                            onClick={() => enter(p.id)}
-                          >
-                            <span className="folderIcon">
-                              <ProjectIcon id={p.id} creation={p.tipo==="criacao"}/>
-                            </span>
-                            <span className="folderText">
-                              <strong title={p.nome}>{p.nome}</strong>
-                              <small>
-                                {p.tipo === 'criacao' ? 'Criação' : 'Cortes'} · {p.clips.length}{' '}
-                                {p.clips.length === 1 ? 'vídeo' : 'vídeos'}{' '}
-                                 {p.bytes>0 && ' · '+(p.bytes/1048576).toLocaleString('pt-BR',{maximumFractionDigits:1})+' MB'} <span data-tone={tones[p.estado]}>
-                                  {stage && !finished.includes(p.estado)
-                                    ? Math.round(+stage[2]) + '%'
-                                    : p.estado}
-                                </span>
-                              </small>
-                            </span>
-                            <ChevronRight />
-                          </button>
-                          <button
-                            className="pin"
-                            aria-label={(fav ? 'Desafixar ' : 'Fixar ') + p.nome}
-                            title={fav ? 'Desafixar' : 'Fixar no topo'}
-                            aria-pressed={fav}
-                            onClick={() => {
-                              const next = fav ? stars.filter((id) => id !== p.id) : [p.id, ...stars]
-                              setStars(next)
-                              localStorage.setItem('chill.favorites', JSON.stringify(next))
-                            }}
-                          >
-                            <Star fill={fav ? 'currentColor' : 'none'} />
-                          </button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </>
-            )}
-            {!current && !search && results?.length === 0 && (
-              <div className="panel blank">
-                <Film />
-                {tab === 'todos'
-                  ? 'Seus vídeos vão aparecer aqui.'
-                  : tab === 'corte'
-                    ? 'Nenhum corte por enquanto.'
-                    : 'Nenhuma criação por enquanto.'}
-              </div>
-            )}
-            {visible?.map((p) => {
-              const done = finished.includes(p.estado),
-                stage = p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
+      {isError && <p role="alert">Não foi possível consultar seus vídeos.</p>}
+      {!data && !isError && (
+        <p role="status" className="flex items-center gap-2">
+          <LoaderCircle className="animate-spin" />
+          Carregando…
+        </p>
+      )}
+      {data?.length === 0 && (
+        <>
+          <p>Nada por aqui ainda. Por onde você quer começar?</p>
+          <div className="starts">
+            <Link to="/cortes" className="panel">
+              <Scissors />
+              <h2>Cortar um vídeo longo</h2>
+              <p>Envie um arquivo ou um link do YouTube. O Studio acha os melhores trechos e entrega com legenda.</p>
+            </Link>
+            <Link to="/criacoes" className="panel">
+              <Clapperboard />
+              <h2>Criar um episódio animado</h2>
+              <p>Escreva o roteiro. O Studio monta personagens, cenários, vozes e legendas.</p>
+            </Link>
+          </div>
+        </>
+      )}
+      {!!data?.length && (
+        <>
+          <div className="shelfTools">
+            <Tabs value={tab} onValueChange={(v) => { setTab(v); show(page) }}>
+              <TabsList aria-label="Filtrar vídeos">
+                <TabsTrigger value="todos">Todos</TabsTrigger>
+                <TabsTrigger value="corte">Cortes</TabsTrigger>
+                <TabsTrigger value="criacao">Episódios</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <div className="projectSearch">
+              <Search aria-hidden="true" />
+              <Input
+                type="search"
+                aria-label="Buscar projeto ou vídeo"
+                placeholder="Buscar pelo nome"
+                value={search}
+                onChange={(ev) => find(ev.target.value)}
+              />
+              {search && (
+                <Button variant="ghost" size="icon" aria-label="Limpar busca" onClick={() => find('')}>
+                  <X />
+                </Button>
+              )}
+            </div>
+          </div>
+          {!results.length && (
+            <p>{search ? 'Nenhum vídeo com esse nome.' : tab === 'corte' ? 'Nenhum corte por enquanto.' : 'Nenhum episódio por enquanto.'}</p>
+          )}
+          <div className="folderList">
+            {results.slice(0, shown).map((p) => {
+              const fav = stars.includes(p.id)
               return (
-                <article className="project" key={p.id}>
-                  <div className="line">
-                    <div className="min-w-0">
-                      <div className="flex gap-2 items-center mb-2">
-                        <FolderOpen />
-                        <Badge className="estado" data-tone={tones[p.estado]}>
-                          {p.estado}
-                        </Badge>
-                        <small>
-                          {p.clips.length} {p.clips.length === 1 ? 'vídeo' : 'vídeos'}
-                        </small>
-                      </div>
-                      <strong>{p.nome}</strong>
-                    </div>
-                    {done ? (
-                      <button
-                        title="Excluir projeto"
-                        aria-label="Excluir projeto"
-                        className="dangerIcon"
-                        onClick={() =>
-                          discard(
-                            '/excluir/projeto/' + p.id,
-                            'Mover o projeto “' +
-                              p.nome +
-                              '” com todos os vídeos e arquivos de trabalho para a lixeira?',
-                          )
-                        }
-                      >
-                        <Trash2 />
-                      </button>
-                    ) : (
-                      <LoaderCircle className="animate-spin" />
-                    )}
-                  </div>
-                  {p.estado === 'Pronto' ? (
-                    <Clips project={p} />
-                  ) : (
-                    <>
-                      <p className="mt-3">
-                        {stage
-                          ? (steps[stage[1]] || stage[1]) + ' · ' + Math.round(Number(stage[2])) + '%'
-                          : p.msg}
-                      </p>
-                      {stage && !done && (
-                        <progress
-                          aria-label={'Progresso de ' + p.nome}
-                          max={100}
-                          value={Number(stage[2])}
-                        />
-                      )}
-                    </>
-                  )}
-                  {p.estado === 'Pronto' && !p.clips.length && (
-                    <p className="mt-4">Sem vídeos. Confira a lixeira para restaurar um corte.</p>
-                  )}
-                </article>
+                <Card
+                  key={p.id}
+                  project={p}
+                  fav={fav}
+                  pin={() => {
+                    const next = fav ? stars.filter((id) => id !== p.id) : [p.id, ...stars]
+                    setStars(next)
+                    localStorage.setItem('chill.favorites', JSON.stringify(next))
+                  }}
+                />
               )
             })}
-          </TabsContent>
-        </ScrollArea>
-      </Tabs>
+          </div>
+          {results.length > shown && (
+            <Button variant="secondary" className="justify-self-center" onClick={() => show(shown + page)}>
+              Mostrar mais
+            </Button>
+          )}
+        </>
+      )}
     </div>
   )
 }
@@ -372,14 +399,14 @@ export function Trash() {
             <h3>{x.nome}</h3>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="secondary" onClick={() => restore(x.id)}>
+            <Button variant="secondary" onClick={() => restore(x.id)}>
               <RotateCcw />
               Restaurar
-            </button>
-            <button className="dangerIcon" onClick={() => purge(x)}>
+            </Button>
+            <Button variant="danger" onClick={() => purge(x)}>
               <Trash2 />
               Apagar de vez
-            </button>
+            </Button>
           </div>
         </article>
       ))}

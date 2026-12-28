@@ -1,6 +1,4 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { cn } from '../lib/utils'
-import './choice.css'
 
 type ChoiceProps = {
   label: string
@@ -30,15 +28,10 @@ export function Choice({
         if (key.startsWith('v:')) onValueChange(key.slice(2))
       }}
     >
-      <SelectTrigger aria-label={label} data-field={name} className={cn('choice', className)}>
+      <SelectTrigger aria-label={label} data-field={name} className={className}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent
-        position="popper"
-        sideOffset={3}
-        align="start"
-        collisionPadding={10}
-        className="choices"
       >
         {options.map((item) => (
           <SelectItem key={item.value} value={'v:' + item.value} textValue={item.label}>

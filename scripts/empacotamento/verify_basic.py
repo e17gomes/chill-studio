@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='Chill basic ') as tmp:
                 assert run('/modules/install',body=dict(id=key,source=str(Path('Distribuicao/Modulos').resolve())))['data']
             assert all(m['ready'] for m in run('/modules')['data'])
             sp.run([python,'-c','import faster_whisper,yt_dlp,cv2'],env=env,cwd=p,check=True)
-            sp.run([p/'motor/voz/Scripts/python.exe','-c','import kokoro_onnx'],env=env,cwd=p,check=True)
+            sp.run([p/'motor/voz/Scripts/python.exe','-c','import supertonic'],env=env,cwd=p,check=True)
     finally:
         app.stdin.close()
         app.wait()

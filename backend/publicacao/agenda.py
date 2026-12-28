@@ -5,13 +5,13 @@ from contextlib import closing
 from flask import request, abort, send_file
 import win32crypt
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import palco
+from backend.criacoes import palco, rapido
 from backend.publicacao import publicar
 from motor.roles import parts
 
 tz=timezone(timedelta(hours=-3))
 lock=threading.Lock()
-nets=('tiktok','youtube')
+nets=tuple(publicar.redes)
 niches=('chill','animacoes','novelas')
 def install(app,base,pool,clip):
     queue=base/'fila'
@@ -38,17 +38,21 @@ def install(app,base,pool,clip):
     def episode():
         j=request.get_json()
         lines=[s.strip() for s in j['script'].splitlines() if s.strip()]
-        if not lines or len(lines)>16 or len(j['script'])>650 or not 0<len(j['titulo'].strip())<=36 or j['nicho'] not in niches[1:]:abort(400)
-        voices=('pf_dora','pm_alex','pm_santa')
-        if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','pm_santa') not in voices: abort(400)
-        if j.get('art','voxel') not in ('voxel','avatar','robots'): abort(400)
-        if j['nicho']=='novelas': j['art']='fruit'
-        if j.get('voiceA','pf_dora') not in voices or j.get('voiceB','pm_alex') not in voices: abort(400)
+        if not lines or len(lines)>100 or len(j['script'])>10000 or not 0<len(j['titulo'].strip())<=36:abort(400)
+        voices=tuple(g+str(n) for g in 'FM' for n in range(1,6))
+        if j.get('mode','auto') not in ('auto','dialogue','narrator') or j.get('voiceN','M2') not in voices: abort(400)
+        if j.get('dupla') not in rapido.DUPLAS: abort(400)
+        if j.get('cenario','auto') not in ('auto',*rapido.LUGARES): abort(400)
+        plan=j.get('scenePlan')
+        if plan is not None and (not isinstance(plan,list) or len(plan)!=len(list(parts(j))) or any(x not in rapido.LUGARES for x in plan)): abort(400)
+        if j.get('voiceA','F1') not in voices or j.get('voiceB','M4') not in voices: abort(400)
         if str(j.get('speed',1)) not in ('0.9','1','1.0','1.1'): abort(400)
         if any(not re.search(r'\w',text) for _,text,_ in parts(j)): abort(400)
         p=base/'projetos'/uuid.uuid4().hex
         p.mkdir()
-        save(p/'roteiro.json',j)
+        cast,places,scenes=rapido.montar(list(parts(j)),j['dupla'],j.get('cenario','auto'),plan)
+        save(p/'roteiro.json',dict(titulo=j['titulo'],nicho='animacoes',script=j['script'],mode=j.get('mode','auto'),speed=j.get('speed',1),
+            subs=True,visual='2d',elenco=cast,lugares=places,cenas=scenes))
         (p/'nome').write_text(j['titulo'],encoding='utf8')
         (p/'estado').write_text('Na fila')
         pool.submit(palco.render,p)
@@ -67,10 +71,13 @@ def install(app,base,pool,clip):
             orgs=gql('query {account {organizations {id name}}}',k)['data']['account']['organizations']
             channels=[]
             for org in orgs:
-                q='query {channels(input:{organizationId:'+json.dumps(org['id'])+'}){id name service}}'
+                q='query {channels(input:{organizationId:'+json.dumps(org['id'])+'}){id name service metadata{... on PinterestMetadata{boards{serviceId name}}}}}'
                 for c in gql(q,k)['data']['channels']:
                     if c['service'].lower() in nets:
-                        channels.append(dict(id=c['id'],org=org['id'],name=c['name'],service=c['service'].lower()))
+                        entry=dict(id=c['id'],org=org['id'],name=c['name'],service=c['service'].lower())
+                        # Pinterest exige um board: cada um vira um destino.
+                        channels+=[dict(entry,id=c['id']+'/'+b['serviceId'],name=c['name']+' · '+b['name'])
+                                   for b in (c.get('metadata') or {}).get('boards',[])] if entry['service']=='pinterest' else [entry]
         except Exception:return {'error':'Não foi possível consultar os canais. Confira a chave e a conexão.'},400
         with lock:
             keyfile.write_bytes(win32crypt.CryptProtectData(k.encode(),'Chill Studio',None,None,None,0))
@@ -85,6 +92,17 @@ def install(app,base,pool,clip):
             s['map']=request.json
             save(config,s)
         return {'ok':True}
+    @app.post('/api/agenda/conferir')
+    def review():
+        items=(request.get_json(silent=True) or {}).get('itens')
+        if not isinstance(items,list) or not all(isinstance(x,dict) and isinstance(x.get('id'),str) and isinstance(x.get('canal'),str) for x in items):abort(400)
+        with lock:
+            keys=[(x['id'],(x['canal'],hashlib.sha256(media(load(draft(x['id']))).read_bytes()).hexdigest())) for x in items]
+            with closing(sqlite3.connect(base/'fila.db')) as db:
+                db.execute('create table if not exists posts (canal text, hash text, estado text, primary key(canal,hash))')
+                sent={k for _,k in keys if db.execute('select 1 from posts where canal=? and hash=?',k).fetchone()}
+        all_keys=[k for _,k in keys]
+        return {'duplicados':[i for i,k in keys if k in sent or all_keys.count(k)>1]}
     @app.post('/post/<id>')
     def post(id):
         data=request.json
@@ -100,6 +118,8 @@ def install(app,base,pool,clip):
                 j.update(tagsAuto=bool(data['tagsAuto']),tagsGeridas=data.get('tagsGeridas',[]))
             save(path,j)
             if data.get('enviar') is not True:return {'ok':True}
+            over=publicar.excess(j)
+            if over:return {'error':f'O texto passa {over} caracteres do limite desta rede.'},400
             s=settings()
             channel=s['map'].get(n+'-'+j['rede'])
             c=next((x for x in s['channels'] if x['id']==channel and x['service']==j['rede']),None)
@@ -121,6 +141,7 @@ def install(app,base,pool,clip):
             save(path,j)
             k=token()
         attempted=False
+        refusal=''
         try:
             asset=publicar.upload(payload,c['org'],k)
             attempted=True
@@ -128,6 +149,7 @@ def install(app,base,pool,clip):
             result=reply['data']['createPost']
             if result and result.get('message') and not result.get('post'):
                 attempted=False
+                refusal=result['message']
                 raise ValueError()
             j['bufferId']=result['post']['id']
             j['status']='Agendado'
@@ -139,6 +161,7 @@ def install(app,base,pool,clip):
             db.commit()
             save(path,j)
         if j['status']=='Conferir':return {'error':'Resposta incerta. Confira a fila no Buffer antes de reenviar.'},409
+        if refusal:return {'error':'O Buffer recusou: '+refusal},400
         if j['status']=='Falha':return {'error':'Falha no envio. Verifique mídia, dados da postagem e limites do Buffer.'},400
         return {'ok':True}
 

@@ -16,9 +16,15 @@ Contas, agenda, biblioteca e planejamento usam o Python incluído. Depois de 90 
 
 ## Módulos opcionais
 
-Em Módulos, instale apenas o necessário. FFmpeg e FFprobe disponíveis no PATH são reutilizados. Cortes inclui o modelo de transcrição. Animação inclui Godot, Rhubarb e vozes. Ambos requerem as ferramentas de vídeo.
+Em Ajustes, instale apenas o necessário. FFmpeg e FFprobe disponíveis no PATH são reutilizados. Cortes inclui o modelo de transcrição. Animação inclui Godot, Rhubarb e vozes. Ambos requerem as ferramentas de vídeo.
 
 Por padrão o Studio procura a pasta Modulos ao lado da pasta Basico original. Também é possível indicar uma pasta com os ZIP ou a URL HTTPS de uma pasta que sirva os mesmos pacotes. Os arquivos video.zip, cortes.zip e animacao.zip são validados pelo SHA-256 da distribuição. Nenhum endereço vem pré-configurado. A instalação não inclui projetos, contas pessoais nem credenciais.
+
+## Arquivos de trabalho e limpeza
+
+Em cada projeto, `edicoes`, `capas` e `revisao.json` guardam suas escolhas e nunca são limpos. `cache` só tem prévias, recriadas quando necessário. A limpeza em Ajustes é sempre manual. `importacoes` guarda envios em andamento e é esvaziada ao abrir o Studio.
+
+Para medir importação e modo Entrevista, use scripts/medir_importacao.py e scripts/medir_entrevista.py.
 
 ## Desenvolvimento
 

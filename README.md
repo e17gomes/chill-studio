@@ -20,7 +20,7 @@ Abra o atalho **Chill Studio** na área de trabalho ou execute **Chill Studio.ex
 | Escolher **Mostrar** na bandeja | Recupera a janela |
 | Escolher **Sair** na bandeja | Encerra o aplicativo |
 | Ctrl+B | Recolhe ou expande o menu em janelas largas |
-| Alt+1 a Alt+6 | Abre as seções na ordem do menu |
+| Alt+1 a Alt+7 | Abre as seções na ordem do menu |
 
 ### Instalação básica em outro computador
 
@@ -28,7 +28,7 @@ Use Windows 10 ou 11 x64 com WebView2 e o runtime Visual C++ x64. A distribuiç�
 
 1. Copie a pasta `Distribuicao/Basico/` para o computador de destino. Mantenha juntos `Instalar.cmd`, `instalar.ps1` e `Studio.zip`.
 2. Execute **Instalar.cmd**. O instalador extrai o conteúdo para `%LOCALAPPDATA%\Programs\ChillStudio`, cria o atalho e abre o aplicativo.
-3. Entre em **Módulos** para conferir o que está disponível. Biblioteca, contas, agenda e planejamento já fazem parte do pacote básico.
+3. Entre em **Ajustes** para conferir o que está disponível. Meus vídeos, contas, publicação e planejamento já fazem parte do pacote básico.
 
 O instalador para se a pasta de destino já existir. Antes de atualizar uma instalação, faça um [backup](#dados-e-backup). A distribuição básica não contém contas, credenciais ou projetos pessoais.
 
@@ -38,19 +38,19 @@ O instalador para se a pasta de destino já existir. Antes de atualizar uma inst
 
 | Componente | Recursos | Pacote compactado | Espaço extraído |
 | --- | --- | ---: | ---: |
-| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 18,7 MB | 53,7 MB |
+| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 19,2 MB | 54,3 MB |
 | Vídeo | FFmpeg e FFprobe para conversão, montagem e exportação | 186,5 MB | 444,3 MB |
-| Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,7 MB |
-| Animação e vozes | Godot, Rhubarb, Kokoro e vozes locais | 326,4 MB | 584,6 MB |
+| Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,8 MB |
+| Animação e vozes | Godot, Rhubarb e vozes locais do Supertonic | 583,2 MB | 843,8 MB |
 
-Valores aproximados da distribuição Windows x64, em MB decimais. Todos os componentes juntos ocupam cerca de **1,66 GB** antes dos projetos. Reserve espaço adicional para extração, mídia original, renderizações temporárias e cópias da fila.
+Valores aproximados da distribuição Windows x64, em MB decimais. Todos os componentes juntos ocupam cerca de **1,92 GB** antes dos projetos. Reserve espaço adicional para extração, mídia original, renderizações temporárias e cópias da fila.
 
 Cortes e Animação dependem de Vídeo. Se `ffmpeg` e `ffprobe` já estiverem no `PATH` do Windows, o Studio os reutiliza.
 
 ### Instalar recursos opcionais
 
-1. Abra **Módulos** e confira os itens marcados como disponíveis.
-2. Por padrão, o Studio procura a pasta `Modulos` ao lado da pasta `Basico` usada na instalação. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Origem dos módulos**.
+1. Abra **Ajustes** e confira os recursos marcados como instalados.
+2. Por padrão, o Studio procura a pasta `Modulos` ao lado da pasta `Basico` usada na instalação. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Instalar de outra pasta ou endereço**.
 3. Clique em **Instalar** e confirme o espaço necessário. Comece por Vídeo se ele estiver ausente.
 
 ```text
@@ -74,8 +74,8 @@ Para experimentar sem publicar nada, use um vídeo local curto que você tenha a
 1. Escolha um arquivo MP4, MOV, WebM ou MKV. Também é possível fornecer um link compatível do YouTube.
 2. Selecione o modo automático ou indique um intervalo manual. Para testar 30 segundos, use início `00:15` e fim `00:45`.
 3. Ajuste enquadramento, duração, legendas e tratamento de palavrões.
-4. Inicie o processamento e acompanhe o projeto na **Biblioteca**. Quando aparecer **Pronto**, abra a pasta e confira o áudio e as legendas.
-5. Use **Baixar MP4** para exportar uma cópia em Downloads ou **Salvar na fila** para preparar os rascunhos.
+4. Inicie o processamento e acompanhe em **Meus vídeos**. Quando a miniatura aparecer, abra o projeto e confira o áudio e as legendas.
+5. Use **Baixar MP4** para exportar uma cópia em Downloads ou **Preparar publicação** para preparar os rascunhos.
 
 | Opção | Comportamento |
 | --- | --- |
@@ -90,18 +90,39 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
-| Diretor | Planejar séries e montar episódios com clipes | Defina ideia, elenco e continuidade. Escreva ou importe o roteiro, revise as cenas, vincule os MP4 e solicite a montagem. |
-| 3D local | Produzir animações e novelas com recursos locais | Escolha nicho, arte, vozes e velocidade. Escreva as falas e envie para renderização. |
+| Com roteiro | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
+| Diálogo rápido | Produzir desenhos 2D com duplas prontas | Escolha a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
 
-O formulário **3D local** aceita título de até 36 caracteres e roteiro de até 650 caracteres com no máximo 16 falas. Separe as falas por linha.
+O **Diálogo rápido** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
 
-O **Diretor** aceita clipes MP4 de até 120 segundos e 150 MiB cada. O atalho do Google Flow abre uma ferramenta externa. Importe os clipes gerados e vincule cada um à cena correspondente.
+O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em 3D ou em desenho 2D, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
+
+```text
+Título: A lua sumiu
+Estilo: 2D infantil
+Personagens:
+Mia: gata roxa de óculos amarelos
+
+[Cozinha azul à noite, chuva] Mia entra correndo. Câmera aproxima.
+Mia (com medo): Tem alguém lá fora!
+[Floresta com vagalumes]
+N: Ninguém dormiu naquela noite.
+```
+
+Em **Gerar**, a imagem pode ser a animação do Studio, grátis, ou ter a primeira cena ou todas feitas pelo Kling. Nesse caso você usa a sua chave da [fal.ai](https://fal.ai/dashboard/keys), protegida pelo Windows, e paga direto a ela. O Studio mostra o gasto máximo antes, envia uma imagem e a descrição de cada cena e nunca passa desse valor. Se uma cena falhar, fica a animação do Studio.
+
+A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D" ou "3D" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
+
+`[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas, e a linha **Entendi** da prévia mostra o que foi lido.
 
 ### Opções de roteiro
 
-- **Manual** permite escrever e revisar o episódio sem configurar um provedor de texto.
-- **OpenCode** aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor.
-- **Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
+O campo **Roteiro** aceita um roteiro, só a ideia ou a resposta em JSON de outra IA.
+
+- **Transformar em cenas** converte o texto na série, no elenco e nas cenas, sem configurar um provedor.
+- **Importar JSON** aparece quando você cola um JSON com a série inteira (elenco, episódios e cenas) ou um episódio. **Copiar gabarito para IA** copia um texto com o formato, os limites e o vocabulário do Studio: cole em qualquer LLM, escreva sua ideia no topo e traga a resposta. O conteúdo sai de [gabarito.py](backend/criacoes/gabarito.py).
+- **Escrever com IA** cria as cenas a partir da ideia. Usa o OpenCode e aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor, que pode recusar o uso gratuito fora do próprio OpenCode.
+- **Escrever com Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
 Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela bandeja e abra novamente. Evite incluir informações privadas nos textos enviados a serviços externos.
 
@@ -109,22 +130,24 @@ Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela ban
 
 ### Conectar canais
 
-1. Vincule TikTok e YouTube no [painel de canais do Buffer](https://account.buffer.com/channels).
+1. Vincule suas redes no [painel de canais do Buffer](https://account.buffer.com/channels).
 2. Gere uma chave seguindo o [guia de autenticação do Buffer](https://developers.buffer.com/guides/authentication.html).
 3. Abra **Contas**, informe a chave e atualize os canais.
 4. Associe cada combinação de nicho e rede ao canal correto. Confira os destinos de Chill Entretenimento, Clube dos blocos e Novela de frutas antes do primeiro envio.
 
+Redes aceitas: TikTok, YouTube Shorts, Instagram Reels, Facebook Reels, Threads, X, LinkedIn, Pinterest, Bluesky, Mastodon e Substack. No Pinterest, cada board aparece como um destino. Google Business e Start Page não recebem vídeo pelo Buffer.
+
 ### Do rascunho ao agendamento
 
-**Salvar na fila** cria uma cópia do MP4 e rascunhos separados para YouTube e TikTok. Essa etapa ainda não envia o vídeo ao Buffer.
+**Preparar publicação** cria uma cópia do MP4 e rascunhos separados para YouTube, TikTok e as demais redes com canal escolhido no nicho. Essa etapa ainda não envia o vídeo ao Buffer.
 
-Na **Agenda**, revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
+Em **Publicar**, revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
 
 | Regra do Studio | Limite |
 | --- | --- |
 | Mídia para envio | MP4 de até 100 MB |
 | Título | 1 a 100 caracteres |
-| Texto | Até 2.000 caracteres |
+| Texto | Até 2.000 caracteres, ou menos conforme a rede: X 280, Bluesky 300, Threads, Pinterest e Mastodon 500 |
 | Horário | Mais de 2 minutos no futuro, em horário de Brasília, UTC−3 |
 
 **Confirmar o agendamento envia a mídia ao Buffer naquele momento.** Após o aceite, o Buffer executa a publicação no horário escolhido. Você pode fechar o Studio. Confira o resultado final no painel do Buffer.
@@ -149,7 +172,7 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 
 ## Dados e backup
 
-A Biblioteca separa **Todos**, **Cortes** e **Criações**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente.
+**Meus vídeos** é a tela inicial e separa **Todos**, **Cortes** e **Episódios**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente.
 
 - Excluir um vídeo move o MP4 e a legenda associada para a lixeira. Excluir um projeto move a pasta inteira, incluindo a cópia local da fonte quando houver.
 - Excluir um rascunho afeta aquele destino. Outra cópia da mídia pode continuar na fila ou na biblioteca.
@@ -234,14 +257,20 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
+node tests/test_roteiro.mjs
+node tests/test_componentes.mjs
 .\.venv\Scripts\python.exe -m tests.test_dialog_ui
+.\.venv\Scripts\python.exe -m tests.test_biblioteca
+.\.venv\Scripts\python.exe -m tests.test_react
+.\.venv\Scripts\python.exe -m tests.test_painel
+.\scripts\test-native.ps1
 ```
 
-Os testes do diretor e de diálogos usam Chrome e Playwright com dados simulados. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
+Os testes de interface usam Chrome e Playwright com dados simulados. `test_react` e `test_painel` renderizam um episódio real e levam alguns minutos. Para verificar a janela e a comunicação com o motor, encerre a instância aberta e rode o autoteste na pasta do aplicativo.
 
 ```powershell
 $teste = Start-Process -FilePath ".\Chill Studio.exe" -ArgumentList "--self-test" -Wait -PassThru
@@ -272,10 +301,10 @@ O primeiro script separa os módulos e gera o manifesto de integridade. O segund
 | FFmpeg não aparece | Execute `Get-Command ffmpeg, ffprobe` no PowerShell. Reinicie o Studio após alterar o PATH ou instale Vídeo. |
 | YouTube retornou HTTP 403 | O download foi recusado. Verifique a disponibilidade do vídeo ou use uma cópia local autorizada. |
 | Projeto em Erro ou Sem cortes | Consulte `projetos/<id>/log` e `projetos/<id>/erro`, quando houver. Teste um intervalo manual curto. |
-| O canal não aparece na Agenda | Atualize os canais em Contas, confira a chave e revise o vínculo entre nicho e rede. |
+| O canal não aparece em Publicar | Atualize os canais em Contas, confira a chave e revise o vínculo entre nicho e rede. |
 | O envio ficou em Conferir | Consulte primeiro o Buffer. Preserve `fila.db` para evitar envio duplicado. |
 | O disco continua cheio após excluir vídeos | Revise Lixeira, cópias na fila e exportações em Downloads. Confira também os instaladores e artefatos de compilação. |
 
 ## Créditos
 
-O diretório `clipsmith/` inclui uma cópia adaptada dos scripts do [Clipsmith de Mocdew e colaboradores](https://github.com/Mocdew/ai-clipper), baseada na revisão `8aa812e394ca186fd419e68d9a491aca15546577`. Consulte a [licença MIT original](clipsmith/LICENSE). Os modelos e binários externos têm termos de distribuição próprios.
+O diretório `clipsmith/` inclui uma cópia adaptada dos scripts do [Clipsmith de Mocdew e colaboradores](https://github.com/Mocdew/ai-clipper), baseada na revisão `8aa812e394ca186fd419e68d9a491aca15546577`. Consulte a [licença MIT original](clipsmith/LICENSE). As vozes usam o [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), da Supertone, com modelo sob licença OpenRAIL-M; para preparar uma cópia do código, instale `supertonic==1.2.2` em `motor/voz` e coloque o modelo em `motor/supertonic3`. Os modelos e binários externos têm termos de distribuição próprios.

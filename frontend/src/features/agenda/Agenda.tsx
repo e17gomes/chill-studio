@@ -1,19 +1,35 @@
+import { Badge } from '../../components/ui/badge'
+import { Checkbox } from '../../components/ui/checkbox'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Textarea } from '../../components/ui/textarea'
 import {ask} from '../../components/Confirmation'
 import {api} from '../../lib/native'
+import { Link } from '@tanstack/react-router'
 import {Media} from '../../components/Media'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarClock, Clock, Music2, Play, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
+import { CalendarClock, Clock, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Choice } from '../../components/Choice'
 import './agenda.css'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog'
 import { SchedulePicker } from './SchedulePicker'
+import { legenda, marcaIA, REDES, RedeIcone, temTitulo, TODAS, type Rede } from './redes'
 
 type Nicho = 'chill' | 'animacoes' | 'novelas'
-type Rede = 'tiktok' | 'youtube'
 type Situacao = 'draft' | 'sent' | 'error'
 
 interface Item {
@@ -47,9 +63,36 @@ interface DadosAgenda {
   connected: boolean
 }
 
+const COPIAVEIS = {
+  titulo: 'Título',
+  descricao: 'Descrição',
+  hashtags: 'Hashtags',
+  ia: 'Marcação de IA',
+  infantil: 'Público infantil',
+}
+type Copiavel = keyof typeof COPIAVEIS
+
+interface Alvo {
+  id: string
+  canal: string
+  destino: string
+  titulo: string
+  quando: string
+}
+
+/** Separa o bloco de hashtags do fim; as que estão no meio da frase continuam na descrição. */
+function separarTags(texto: string) {
+  const bloco = texto.match(/(?:(?:^|\s+)#[\p{L}\p{N}_]+)+\s*$/u)
+  return bloco
+    ? { corpo: texto.slice(0, bloco.index).trimEnd(), tags: bloco[0].trim() }
+    : { corpo: texto.trimEnd(), tags: '' }
+}
+
 interface CartaoHandle {
   pronto: () => boolean
-  resumo: () => string
+  alvo: () => Alvo
+  dados: () => Campos
+  receber: (origem: Campos, campos: ReadonlySet<Copiavel>) => void
   definirHorario: (quando: string) => void
   salvar: (enviar: boolean, lote?: boolean) => Promise<boolean>
 }
@@ -60,7 +103,6 @@ const NICHOS: Record<Nicho, string> = {
   animacoes: 'Clube dos blocos',
   novelas: 'Novela de frutas',
 }
-const REDES: Record<Rede, string> = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
 const TAGS_POR_NICHO: Record<Nicho, string[]> = {
   chill: ['#mentalidade', '#mindset', '#viral'],
   animacoes: ['#AnimacaoInfantil', '#DesenhoAnimado', '#HistoriasInfantis', '#MundoDosBlocos'],
@@ -134,7 +176,8 @@ function tagsChill(texto: string, rede: Rede) {
   const tags = achadas.length
     ? [...new Set([...achadas.map((t) => '#' + t), '#viral'])]
     : TAGS_POR_NICHO.chill
-  return rede === 'youtube' ? [...tags.slice(0, 4), '#Shorts'] : tags.slice(0, 5)
+  if (rede === 'youtube') return [...tags.slice(0, 4), '#Shorts']
+  return tags.slice(0, REDES[rede].limite <= 500 ? 2 : 5)
 }
 
 /** Troca só as hashtags geridas pelo app; as digitadas pelo usuário ficam intactas. */
@@ -149,10 +192,14 @@ function aplicarTags(c: Campos, rede: Rede): Pick<Campos, 'texto' | 'tagsGeridas
   const padrao =
     c.nicho === 'chill'
       ? tagsChill(`${c.titulo} ${corpo}`, rede)
-      : [...TAGS_POR_NICHO[c.nicho], rede === 'youtube' ? '#Shorts' : '#ParaVoce']
+      : REDES[rede].limite <= 500
+        ? TAGS_POR_NICHO[c.nicho].slice(0, 2)
+        : [...TAGS_POR_NICHO[c.nicho], ...(rede === 'youtube' ? ['#Shorts'] : rede === 'tiktok' ? ['#ParaVoce'] : [])]
   const tagsGeridas = c.tagsAuto ? padrao.filter((t) => !usadas.has(t.toLowerCase())) : []
   return { texto: [corpo, tagsGeridas.join(' ')].filter(Boolean).join('\n\n'), tagsGeridas }
 }
+
+const excesso = (c: Campos, rede: Rede) => legenda(c.titulo, c.texto, rede).length - REDES[rede].limite
 
 const estaBloqueado = (i: Item) =>
   ['Agendado', 'Enviando', 'Conferir'].includes(i.status ?? '') || !!i.aprovado
@@ -189,9 +236,10 @@ interface CartaoProps {
   marcado: boolean
   onMarcar: (marcado: boolean) => void
   onConexao: (id: string, conectado: boolean) => void
+  confirmar: (alvos: Alvo[]) => Promise<boolean>
 }
 
-function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: CartaoProps) {
+function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confirmar }: CartaoProps) {
   const cliente = useQueryClient()
   const bloqueado = estaBloqueado(item)
   const [iniciais] = useState(() => valoresIniciais(item))
@@ -207,6 +255,9 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
   const nicho = useWatch({ control, name: 'nicho' })
   const quando = useWatch({ control, name: 'quando' })
   const infantil = useWatch({ control, name: 'infantil' })
+  const [titulo, texto] = useWatch({ control, name: ['titulo', 'texto'] })
+  const tamanho = legenda(titulo, texto, item.rede).length
+  const { nome, limite } = REDES[item.rede]
   const textoNoFoco = useRef('')
 
   // Dados novos do servidor não apagam edições ainda não salvas.
@@ -257,17 +308,30 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
     } else atualizarTags()
   }
 
+  function montarAlvo(c: Campos): Alvo {
+    // O canal vem do nicho atual do formulário, não do último render.
+    const conta = agenda.channels.find(
+      (x) => x.id === agenda.map[`${c.nicho}-${item.rede}`] && x.service === item.rede,
+    )
+    return {
+      id: item.id,
+      canal: conta?.id ?? '',
+      destino: `${nome} · ${conta?.name ?? 'Sem conta'} (${NICHOS[c.nicho]})`,
+      titulo: c.titulo,
+      quando: c.quando.replace('T', ' '),
+    }
+  }
+
   async function persistir(campos: Campos, enviar: boolean, lote: boolean) {
     if (enviar && (!campos.quando || !canal)) {
       toast.error('Confira o horário e o canal.')
       return false
     }
-    if (
-      enviar &&
-      !lote &&
-      !(await ask(`Agendar “${campos.titulo}” em ${REDES[item.rede]} · ${canal?.name} para ${campos.quando.replace('T', ' ')} (Brasília)? O vídeo será enviado agora ao Buffer.`,'Agendar vídeo'))
-    )
+    if (enviar && excesso(campos, item.rede) > 0) {
+      toast.error(`${nome} aceita até ${limite} caracteres. Reduza o texto.`)
       return false
+    }
+    if (enviar && !lote && !(await confirmar([montarAlvo(campos)]))) return false
     const presentes = campos.texto.split(/\s+/)
     const salvos = { ...campos, tagsGeridas: campos.tagsGeridas.filter((t) => presentes.includes(t)) }
     try {
@@ -318,11 +382,30 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
   useImperativeHandle(ref, () => ({
     pronto: () => {
       const c = getValues()
-      return conectado && !!c.titulo.trim() && Date.parse(c.quando + '-03:00') > Date.now() + 120000
+      return conectado && !!c.titulo.trim() && excesso(c, item.rede) <= 0 && Date.parse(c.quando + '-03:00') > Date.now() + 120000
     },
-    resumo: () => {
-      const c = getValues()
-      return `${c.titulo} · ${REDES[item.rede]} · ${canal?.name} · ${c.quando.replace('T', ' ')}`
+    alvo: () => montarAlvo(getValues()),
+    dados: () => getValues(),
+    receber: (origem, campos) => {
+      if (bloqueado || pendente) return
+      const mudar = <K extends keyof Campos>(k: K, v: Campos[K]) =>
+        setValue(k as keyof Campos, v as never, { shouldDirty: true })
+      const atual = getValues()
+      if (campos.has('titulo')) mudar('titulo', origem.titulo)
+      if (campos.has('descricao') || campos.has('hashtags')) {
+        const meu = separarTags(atual.texto)
+        const outro = separarTags(origem.texto)
+        const corpo = campos.has('descricao') ? outro.corpo : meu.corpo
+        const tags = campos.has('hashtags') ? outro.tags : meu.tags
+        mudar('texto', [corpo, tags].filter(Boolean).join('\n\n'))
+        // Hashtags copiadas são escolha do usuário: o automático não as reescreve.
+        if (campos.has('hashtags')) {
+          mudar('tagsAuto', false)
+          mudar('tagsGeridas', [])
+        }
+      }
+      if (campos.has('ia')) mudar('ia', origem.ia)
+      if (campos.has('infantil')) mudar('infantil', atual.nicho === 'animacoes' || origem.infantil)
     },
     definirHorario: (valor) => setValue('quando', valor, { shouldDirty: true }),
     salvar,
@@ -330,7 +413,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
 
   async function excluir() {
     if (
-      (await ask(`Excluir o rascunho “${getValues('titulo') || 'Sem título'}” de ${REDES[item.rede]}? Ele será movido para a lixeira.`,'Mover para a lixeira'))
+      (await ask(`Excluir o rascunho “${getValues('titulo') || 'Sem título'}” de ${nome}? Ele será movido para a lixeira.`,'Mover para a lixeira'))
     )
       exclusao.mutate()
   }
@@ -343,16 +426,18 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
       : 'Confira a publicação no Buffer.'
     : conectado
       ? 'O envio requer confirmação.'
-      : 'Para agendar, conecte esta rede na aba Contas.'
+      : 'Para agendar, conecte esta rede em Contas.'
 
   return (
     <article className={`cartao ${item.rede} ${estado}${marcado ? ' marcado' : ''}`} hidden={oculto}>
       <header className="topo">
         <span className="rede">
-          <i aria-hidden="true">{item.rede === 'tiktok' ? <Music2 size={15} /> : <Play size={14} />}</i>
-          {REDES[item.rede]}
+          <i aria-hidden="true">
+            <RedeIcone rede={item.rede} />
+          </i>
+          {nome}
         </span>
-        <span className="status">{item.status || 'Rascunho'}</span>
+        <Badge variant={estado === 'sent' ? 'success' : estado === 'error' ? 'warning' : 'secondary'}>{item.status || 'Rascunho'}</Badge>
         <span className="destino">
           {destino}
           {bloqueado && ` · ${item.bufferId || 'Confira o status no Buffer.'}`}
@@ -360,41 +445,32 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
         {!bloqueado && (
           <div className="topo-acoes">
             <label className="marcar">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={marcado}
                 disabled={pendente}
                 onChange={(e) => onMarcar(e.target.checked)}
               />
-              Incluir no lote
+              Selecionar
             </label>
-            <button
+            <Button
               type="button"
-              className="lixeira"
+              variant="danger" size="icon"
               title="Excluir rascunho"
               aria-label={`Excluir rascunho ${item.titulo}`}
               disabled={pendente}
               onClick={excluir}
             >
               <Trash2 size={17} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         )}
       </header>
 
-      <Media
-        controls
-        playsInline
-        preload="metadata"
-        src={`/previa/${encodeURIComponent(item.id)}#t=0.2`}
-        aria-label={`Prévia de ${item.titulo}`}
-      />
-
       <fieldset disabled={bloqueado || pendente} aria-label="Dados da publicação">
         <div className="edicao">
           <label>
-            {item.rede === 'tiktok' ? 'Título · primeira linha da legenda' : 'Título'}
-            <input
+            {temTitulo(item.rede) ? 'Título' : 'Título · primeira linha da legenda'}
+            <Input
               type="text"
               maxLength={100}
               aria-invalid={!!errors.titulo}
@@ -409,7 +485,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
           </label>
           <label>
             Descrição e hashtags
-            <textarea
+            <Textarea
               rows={6}
               maxLength={2000}
               aria-invalid={!!errors.texto}
@@ -419,13 +495,10 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
               {...register('texto', { onBlur: aoSairDoTexto })}
             />
             {errors.texto && <span className="erro">{errors.texto.message}</span>}
+            <small className={tamanho > limite ? 'erro' : undefined}>
+              {tamanho} de {limite} caracteres{temTitulo(item.rede) ? '' : ', com o título'}
+            </small>
           </label>
-          {!bloqueado && (
-            <label className="opcao">
-              <input type="checkbox" {...register('tagsAuto', { onChange: atualizarTags })} />
-              Hashtags automáticas por nicho
-            </label>
-          )}
         </div>
 
         <div className="programacao">
@@ -436,6 +509,8 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
             network={item.rede}
             change={(s) => setValue('quando', s, { shouldDirty: true, shouldValidate: true })}
           />
+          <details>
+            <summary>Mais opções · {NICHOS[nicho]}</summary>
           <label>
             Nicho
             <Choice
@@ -451,42 +526,119 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao }: Car
               options={Object.entries(NICHOS).map(([value, label]) => ({ value, label }))}
             />
           </label>
+          {!bloqueado && (
+            <label className="opcao">
+              <Checkbox {...register('tagsAuto', { onChange: atualizarTags })} />
+              Hashtags automáticas do nicho
+            </label>
+          )}
           <div className="opcoes">
             <label className="opcao">
-              <input type="checkbox" {...register('ia')} />
-              Gerado com IA
+              <Checkbox {...register('ia')} />
+              {marcaIA(item.rede) ? 'Gerado com IA' : `Gerado com IA (só registro, não vai ao ${REDES[item.rede].curto})`}
             </label>
-            <label className="opcao" hidden={item.rede !== 'youtube'}>
-              <input
-                type="checkbox"
+            <label className="opcao">
+              <Checkbox
                 checked={infantil}
                 disabled={nicho === 'animacoes'}
                 onChange={(e) => setValue('infantil', e.target.checked, { shouldDirty: true })}
               />
-              Para crianças
+              {item.rede === 'youtube' ? 'Para crianças' : `Para crianças (só registro, não vai ao ${REDES[item.rede].curto})`}
             </label>
           </div>
+          </details>
           {!bloqueado && (
             <div className="acoes">
-              <button type="button" className="secondary" onClick={() => void salvar(false)}>
+              <Button type="button" variant="secondary" onClick={() => void salvar(false)}>
                 <Save size={16} aria-hidden="true" />
                 Salvar rascunho
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="primary"
                 disabled={!conectado}
                 onClick={() => void salvar(true)}
               >
                 <Send size={16} aria-hidden="true" />
                 {gravacao.isPending && gravacao.variables.enviar ? 'Enviando…' : 'Agendar no Buffer'}
-              </button>
+              </Button>
             </div>
           )}
           <p className="dica">{dica}</p>
         </div>
       </fieldset>
     </article>
+  )
+}
+
+function Copiar({ redes, copiar }: { redes: Rede[]; copiar: (de: Rede, campos: ReadonlySet<Copiavel>) => void }) {
+  const [campos, setCampos] = useState<ReadonlySet<Copiavel>>(new Set())
+  return (
+    <details className="copiar">
+      <summary>Copiar textos entre as redes</summary>
+      <div role="group" aria-label="Copiar campos entre as versões">
+      {(Object.keys(COPIAVEIS) as Copiavel[]).map((k) => (
+        <label key={k} className="opcao">
+          <Checkbox
+            checked={campos.has(k)}
+            onChange={(e) => {
+              const novo = new Set(campos)
+              if (e.target.checked) novo.add(k)
+              else novo.delete(k)
+              setCampos(novo)
+            }}
+          />
+          {COPIAVEIS[k]}
+        </label>
+      ))}
+      {redes.map((de) => (
+        <Button key={de} type="button" variant="secondary" disabled={!campos.size} onClick={() => copiar(de, campos)}>
+          {REDES[de].curto} → {redes.length === 2 ? REDES[redes.find((r) => r !== de)!].curto : 'demais'}
+        </Button>
+      ))}
+      </div>
+    </details>
+  )
+}
+
+interface Revisao {
+  alvos: Alvo[]
+  duplicados: string[]
+  resolver: (ok: boolean) => void
+}
+
+function Conferencia({ revisao, fechar }: { revisao: Revisao; fechar: (ok: boolean) => void }) {
+  const impedido = revisao.duplicados.length > 0 || revisao.alvos.some((a) => !a.canal)
+  return (
+    <AlertDialog open onOpenChange={(aberto) => !aberto && fechar(false)}>
+      <AlertDialogContent className="conferencia">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Conferir envio</AlertDialogTitle>
+          <AlertDialogDescription>
+            O vídeo será enviado agora ao Buffer para publicação automática. Horários de Brasília.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul>
+          {revisao.alvos.map((a) => {
+            const repetido = revisao.duplicados.includes(a.id)
+            return (
+              <li key={a.id} className={repetido || !a.canal ? 'problema' : undefined}>
+                <strong>{a.titulo}</strong>
+                <span>{a.destino}</span>
+                <span>{a.quando}</span>
+                {repetido && <em>Duplicado: este vídeo já foi enviado ou está em conferência nessa conta.</em>}
+                {!a.canal && <em>Conta ausente. Conecte em Contas.</em>}
+              </li>
+            )
+          })}
+        </ul>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction disabled={impedido} onClick={() => fechar(true)}>
+            Confirmar envio
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
@@ -504,6 +656,26 @@ export default function Agenda() {
 
   const informarConexao = useCallback((id: string, conectado: boolean) => {
     setConexoes((p) => (p[id] === conectado ? p : { ...p, [id]: conectado }))
+  }, [])
+
+  const [revisao, setRevisao] = useState<Revisao | null>(null)
+  const conferindo = useRef(false)
+
+  const confirmar = useCallback(async (alvos: Alvo[]) => {
+    if (conferindo.current) return false
+    conferindo.current = true
+    try {
+      const { duplicados } = await api<{ duplicados: string[] }>('/api/agenda/conferir', {
+        itens: alvos.map((a) => ({ id: a.id, canal: a.canal })),
+      })
+      return await new Promise<boolean>((resolver) => setRevisao({ alvos, duplicados, resolver }))
+    } catch (e) {
+      toast.error(mensagem(e))
+      return false
+    } finally {
+      conferindo.current = false
+      setRevisao(null)
+    }
   }, [])
 
   const itens = [...(data?.items ?? [])].sort((a, b) => (a.quando || '9').localeCompare(b.quando || '9'))
@@ -562,14 +734,28 @@ export default function Agenda() {
     else toast.warning(`${feitos} de ${total} horários salvos. Confira os itens restantes.`)
   }
 
+  const grupos = new Map<string, Item[]>()
+  for (const i of itens) grupos.set(i.arquivo, [...(grupos.get(i.arquivo) ?? []), i])
+  grupos.forEach((g) => g.sort((a, b) => a.rede.localeCompare(b.rede)))
+
+  function copiar(grupo: Item[], de: Rede, campos: ReadonlySet<Copiavel>) {
+    const origem = cartoes.current.get(grupo.find((i) => i.rede === de)?.id ?? '')
+    const destinos = grupo.filter((i) => i.rede !== de && !estaBloqueado(i))
+    if (!origem || !destinos.length) {
+      toast.error('As outras versões já foram enviadas ou reservadas.')
+      return
+    }
+    for (const i of destinos) cartoes.current.get(i.id)?.receber(origem.dados(), campos)
+    toast.success('Campos copiados. Salve o rascunho para manter.')
+  }
+
   async function agendarSelecionados() {
     const alvos = selecionados.map((i) => cartoes.current.get(i.id))
     if (!alvos.length || alvos.some((c) => !c?.pronto())) {
-      toast.error('Confira as contas, títulos e horários futuros de todos os selecionados.')
+      toast.error('Confira as contas, títulos, tamanho dos textos e horários futuros de todos os selecionados.')
       return
     }
-    const lista = alvos.map((c) => c?.resumo()).join('\n')
-    if (!(await ask('Enviar agora ao Buffer para publicação automática?\n\n' + lista,'Agendar em lote'))) return
+    if (!(await confirmar(alvos.map((c) => c!.alvo())))) return
     const feitos = await processar(true)
     if (feitos === alvos.length) toast.success(`${feitos} de ${alvos.length} agendamentos aceitos.`)
     else toast.warning(`${feitos} de ${alvos.length} agendamentos aceitos. Confira os itens restantes.`)
@@ -578,7 +764,7 @@ export default function Agenda() {
   return (
     <section className="agenda" inert={ocupado} aria-busy={ocupado || isFetching}>
       <header className="cabecalho">
-        <h1>Agenda</h1>
+        <h1>Publicar</h1>
         <small>
           <Clock size={15} aria-hidden="true" />
           Horário de Brasília · UTC−3
@@ -589,85 +775,44 @@ export default function Agenda() {
         <div className="vazio" role="status">
           {error ? (
             <>
-              <strong>Não foi possível carregar a agenda</strong>
+              <strong>Não foi possível carregar as publicações</strong>
               <p>{mensagem(error)}</p>
-              <button
+              <Button
                 type="button"
-                className="secondary"
+                variant="secondary"
                 disabled={isFetching}
                 onClick={() => void refetch()}
               >
                 <RefreshCw size={16} aria-hidden="true" />
                 Tentar novamente
-              </button>
+              </Button>
             </>
           ) : (
-            'Carregando agenda…'
+            'Carregando…'
           )}
         </div>
       ) : !itens.length ? (
         <div className="vazio">
-          <strong>Agenda vazia</strong>
-          <p>Na biblioteca, use “Salvar na fila” para preparar um vídeo.</p>
+          <strong>Nada para publicar ainda</strong>
+          <p>Abra um vídeo pronto e clique em “Preparar publicação”.</p>
+          <Button asChild>
+            <Link to="/">Ver meus vídeos</Link>
+          </Button>
         </div>
       ) : (
         <>
-          <form
-            className="lote"
-            noValidate
-            onSubmit={(e) =>
-              void lote.handleSubmit(distribuir, () => {
-                toast.error('Escolha um início futuro e um intervalo entre 1 e 168 horas.')
-              })(e)
-            }
-          >
-            <div className="linha">
-              <h2>Programar em lote</h2>
-              <p className="resumo" aria-live="polite">
-                {ocupado
-                  ? 'Processando…'
-                  : `${selecionados.length} de ${disponiveis.length} selecionados`}
-              </p>
+          {!data.connected && (
+            <div className="aviso">
+              <p>Falta conectar suas redes. Até lá, os textos ficam salvos como rascunho.</p>
+              <Button asChild>
+                <Link to="/contas">Conectar contas</Link>
+              </Button>
             </div>
-            <SchedulePicker
-              label="Primeiro horário"
-              value={lote.watch('inicio')}
-              change={(s) => lote.setValue('inicio', s, { shouldDirty: true, shouldValidate: true })}
-            />
-            <label>
-              Intervalo (horas)
-              <input
-                type="number"
-                min={1}
-                max={168}
-                {...lote.register('intervalo', { valueAsNumber: true })}
-              />
-            </label>
-            <button type="submit" className="secondary" disabled={!selecionados.length}>
-              <CalendarClock size={16} aria-hidden="true" />
-              Distribuir horários
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!selecionados.length || selecionados.some((i) => !conexoes[i.id])}
-              onClick={() => void agendarSelecionados()}
-            >
-              <Send size={16} aria-hidden="true" />
-              Agendar selecionados
-            </button>
-            <footer>
-              <span>
-                O mesmo vídeo nas duas redes recebe o mesmo horário. Distribuir horários só salva os
-                rascunhos.
-              </span>
-            </footer>
-          </form>
+          )}
 
           <div className="filtros">
             <label className="opcao">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={todos}
                 disabled={!disponiveis.length}
                 ref={(el) => {
@@ -677,7 +822,7 @@ export default function Agenda() {
                   setMarcados(new Set(e.target.checked ? disponiveis.map((i) => i.id) : []))
                 }
               />
-              Selecionar visíveis
+              Selecionar todos
             </label>
             <Choice
               label="Filtrar rede"
@@ -685,8 +830,10 @@ export default function Agenda() {
               onValueChange={(v) => filtrar(v, progresso)}
               options={[
                 { value: '', label: 'Todas as redes' },
-                { value: 'tiktok', label: 'TikTok' },
-                { value: 'youtube', label: 'YouTube Shorts' },
+                ...TODAS.filter((r) => r === rede || itens.some((i) => i.rede === r)).map((r) => ({
+                  value: r,
+                  label: REDES[r].nome,
+                })),
               ]}
             />
             <Choice
@@ -702,29 +849,100 @@ export default function Agenda() {
             />
           </div>
 
+          {selecionados.length > 0 && (
+          <form
+            className="lote"
+            noValidate
+            onSubmit={(e) =>
+              void lote.handleSubmit(distribuir, () => {
+                toast.error('Escolha um início futuro e um intervalo entre 1 e 168 horas.')
+              })(e)
+            }
+          >
+            <div className="linha">
+              <h2>Agendar vários de uma vez</h2>
+              <p className="resumo" aria-live="polite">
+                {ocupado
+                  ? 'Processando…'
+                  : `${selecionados.length} de ${disponiveis.length} selecionados`}
+              </p>
+            </div>
+            <SchedulePicker
+              label="Primeiro horário"
+              value={lote.watch('inicio')}
+              change={(s) => lote.setValue('inicio', s, { shouldDirty: true, shouldValidate: true })}
+            />
+            <label>
+              Intervalo (horas)
+              <Input
+                type="number"
+                min={1}
+                max={168}
+                {...lote.register('intervalo', { valueAsNumber: true })}
+              />
+            </label>
+            <Button type="submit" variant="secondary" disabled={!selecionados.length}>
+              <CalendarClock size={16} aria-hidden="true" />
+              Distribuir horários
+            </Button>
+            <Button
+              type="button"
+              disabled={!selecionados.length || selecionados.some((i) => !conexoes[i.id])}
+              onClick={() => void agendarSelecionados()}
+            >
+              <Send size={16} aria-hidden="true" />
+              Agendar selecionados
+            </Button>
+            <footer>
+              <span>
+                Distribuir horários só preenche os rascunhos, com o mesmo horário em todas as redes. Nada é enviado.
+              </span>
+            </footer>
+          </form>
+          )}
+
           <div className="lista">
             {/* Itens filtrados continuam montados para não perder edições. */}
-            {itens.map((item) => (
-              <Cartao
-                key={item.id}
-                ref={(c) => {
-                  if (c) cartoes.current.set(item.id, c)
-                  return () => {
-                    cartoes.current.delete(item.id)
-                  }
-                }}
-                item={item}
-                agenda={data}
-                oculto={!visiveis.includes(item)}
-                marcado={selecionados.includes(item)}
-                onMarcar={(m) => marcar(item.id, m)}
-                onConexao={informarConexao}
-              />
+            {[...grupos].map(([arquivo, grupo]) => (
+              <div key={arquivo} className="grupo" hidden={!grupo.some((i) => visiveis.includes(i))}>
+                <Media
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={`/previa/${encodeURIComponent(grupo[0].id)}#t=0.2`}
+                  aria-label={`Prévia de ${grupo[0].titulo}`}
+                />
+                {new Set(grupo.map((i) => i.rede)).size > 1 && (
+                  <Copiar
+                    redes={grupo.map((i) => i.rede)}
+                    copiar={(de, campos) => copiar(grupo, de, campos)}
+                  />
+                )}
+                {grupo.map((item) => (
+                  <Cartao
+                    key={item.id}
+                    ref={(c) => {
+                      if (c) cartoes.current.set(item.id, c)
+                      return () => {
+                        cartoes.current.delete(item.id)
+                      }
+                    }}
+                    item={item}
+                    agenda={data}
+                    oculto={!visiveis.includes(item)}
+                    marcado={selecionados.includes(item)}
+                    onMarcar={(m) => marcar(item.id, m)}
+                    onConexao={informarConexao}
+                    confirmar={confirmar}
+                  />
+                ))}
+              </div>
             ))}
             {!visiveis.length && <div className="vazio">Nenhuma publicação com esses filtros.</div>}
           </div>
         </>
       )}
+      {revisao && <Conferencia revisao={revisao} fechar={revisao.resolver} />}
     </section>
   )
 }

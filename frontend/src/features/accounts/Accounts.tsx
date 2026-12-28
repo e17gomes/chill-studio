@@ -1,11 +1,14 @@
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 import {ask} from '../../components/Confirmation'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, Music2, Play, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, RefreshCw } from 'lucide-react'
 import { api, client, error, names } from '../../lib/api'
 import { Choice } from '../../components/Choice'
+import { REDES, RedeIcone, TODAS } from '../agenda/redes'
 
 type Data = {
   connected: boolean
@@ -13,7 +16,6 @@ type Data = {
   channels: { id: string; name: string; service: string }[]
 }
 const icons = { chill: Clapperboard, animacoes: Box, novelas: Cherry }
-const nets = { tiktok: 'TikTok', youtube: 'YouTube Shorts' }
 export default function Accounts() {
   const { data: s, isError } = useQuery({
     queryKey: ['agenda'],
@@ -29,6 +31,8 @@ export default function Accounts() {
     enableBeforeUnload: dirty || busy,
   })
   if (!s) return <p>{isError ? 'Não foi possível consultar as contas.' : 'Carregando…'}</p>
+  const linked = (net: string) => s.channels.some((c) => c.service === net)
+  const nets = TODAS.filter((net) => net === 'tiktok' || net === 'youtube' || linked(net))
   const values = Object.fromEntries(Object.entries({ ...s.map, ...changes }).filter(([, v]) => v))
   const ids = Object.values(values),
     shared = new Set(ids).size < ids.length
@@ -73,16 +77,19 @@ export default function Accounts() {
       <div className="line flex-wrap">
         <div>
           <h1>Contas</h1>
-          <p>Escolha onde publicar os vídeos de cada nicho.</p>
+          <p>O Studio publica pelo Buffer, um serviço que liga suas redes em um lugar só.</p>
         </div>
-        <a
-          className="primary"
+        {s.connected && (
+        <Button variant="secondary" asChild>
+          <a
           target="_blank"
           rel="noreferrer"
           href="https://account.buffer.com/channels"
         >
           Adicionar canal no Buffer <ArrowUpRight />
         </a>
+        </Button>
+        )}
       </div>
       <div className="panel">
         <div className="line flex-wrap">
@@ -90,30 +97,30 @@ export default function Accounts() {
             <Layers />
             <div>
               <h2>
-                Buffer <small>{s.connected ? 'Configurado' : 'Sem chave'}</small>
+                Buffer <small className={s.connected ? undefined : 'text-warning!'}>{s.connected ? 'Conectado' : 'Não conectado'}</small>
               </h2>
               <p>
                 {s.connected
                   ? s.channels.length +
                     (s.channels.length === 1 ? ' canal disponível' : ' canais disponíveis')
-                  : 'Conecte sua conta para escolher os canais.'}
+                  : 'Leva uns minutos e só precisa ser feito uma vez.'}
               </p>
             </div>
           </div>
           {s.connected && (
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button variant="ghost"
                 onClick={() => {
                   edit(!editing)
                   setKey('')
                 }}
               >
                 {editing ? 'Cancelar' : 'Trocar chave'}
-              </button>
-              <button className="secondary" onClick={() => sync(false)}>
+              </Button>
+              <Button variant="secondary" onClick={() => sync(false)}>
                 <RefreshCw />
                 Atualizar canais
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -125,9 +132,21 @@ export default function Accounts() {
               sync(true)
             }}
           >
+            {!s.connected && (
+              <ol className="howto">
+                <li>
+                  Crie sua conta no Buffer e{' '}
+                  <a href="https://account.buffer.com/channels" target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                    conecte suas redes ↗
+                  </a>
+                </li>
+                <li>Gere uma chave de API no Buffer.</li>
+                <li>Cole a chave aqui embaixo.</li>
+              </ol>
+            )}
             <label>
               Chave de API do Buffer
-              <input
+              <Input
                 required
                 id="key"
                 type="password"
@@ -142,22 +161,25 @@ export default function Accounts() {
                 href="https://developers.buffer.com/guides/authentication.html"
                 target="_blank"
                 rel="noreferrer"
-                className="text-lime-300"
+                className="text-primary hover:underline"
               >
                 Como gerar minha chave ↗
               </a>
             </p>
-            <button className="primary">Buscar canais</button>
+            <Button>Buscar canais</Button>
           </form>
         )}
       </div>
+      {s.connected && (
       <div className="panel !p-0 overflow-hidden">
         <div className="line p-5 flex-wrap">
           <div>
-            <h2>Destinos de publicação</h2>
+            <h2>Para onde vai cada tipo de vídeo</h2>
             <p>Depois de vincular uma conta no Buffer, clique em “Atualizar canais”.</p>
           </div>
-          <small>{ids.length} de 6 destinos selecionados</small>
+          <small>
+            {ids.length} {ids.length === 1 ? 'destino selecionado' : 'destinos selecionados'}
+          </small>
         </div>
         {Object.entries(names).map(([n, name]) => {
           const Icon = icons[n as keyof typeof icons],
@@ -168,16 +190,18 @@ export default function Accounts() {
                 <Icon />
                 <div>
                   <h3>{name}</h3>
-                  <small>{['Sem destino', '1 rede selecionada', '2 redes selecionadas'][count]}</small>
+                  <small>{count === 0 ? 'Sem destino' : count === 1 ? '1 rede selecionada' : count + ' redes selecionadas'}</small>
                 </div>
               </div>
-              {Object.entries(nets).map(([net, label]) => {
+              <div className="matrixNets">
+              {nets.map((net) => {
+                const label = REDES[net].nome
                 const id = n + '-' + net,
                   opts = s.channels.filter((c) => c.service === net)
                 return (
                   <label key={net}>
                     <span className="flex items-center gap-2">
-                      {net === 'tiktok' ? <Music2 /> : <Play className="text-red-400" />}
+                      <RedeIcone rede={net} />
                       {label}
                     </span>
                     <Choice
@@ -207,6 +231,7 @@ export default function Accounts() {
                   </label>
                 )
               })}
+              </div>
             </div>
           )
         })}
@@ -219,13 +244,26 @@ export default function Accounts() {
                 : 'Os vídeos já agendados mantêm o destino original.'}
           </p>
           <div className="flex gap-1">
-            {dirty && <button onClick={() => set({})}>Desfazer</button>}
-            <button className="primary" disabled={!dirty} onClick={save}>
+            {dirty && <Button variant="ghost" onClick={() => set({})}>Desfazer</Button>}
+            <Button disabled={!dirty} onClick={save}>
               Salvar contas por nicho
-            </button>
+            </Button>
           </div>
         </div>
       </div>
+      )}
+      <details className="acceptedNets">
+        <summary>Redes que o Studio publica</summary>
+        <ul className="networks" aria-label="Redes aceitas">
+          {TODAS.map((net) => (
+            <li key={net} data-linked={linked(net)}>
+              <RedeIcone rede={net} />
+              {REDES[net].nome}
+              <small>{linked(net) ? 'Conectada' : 'Sem canal'}</small>
+            </li>
+          ))}
+        </ul>
+      </details>
     </div>
   )
 }

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* O app é sempre escuro: sem isto, `dark:` seguiria o tema do Windows. */
+@custom-variant dark (&:is(.dark *));
 @theme {
   --color-primary: #bcff68;
   --color-primary-foreground: #132004;
@@ -6,6 +8,8 @@
   --color-foreground: #f7f8fa;
   --color-card: #1a1c20;
   --color-card-foreground: #f7f8fa;
+  --color-popover: #202329;
+  --color-popover-foreground: #f6f7fa;
   --color-muted: #33373e;
   --color-muted-foreground: #b7bdc8;
   --color-input: #41464d;
@@ -15,38 +19,35 @@
   --color-secondary-foreground: #eff1f4;
   --color-ring: #bcff68;
   --color-destructive: #bb3946;
+  --color-border: #34383f;
+  --color-selected: #28331f;
+  --color-danger: #ff9c96;
+  --color-warning: #ffd18a;
 }
-.cutCard {
-  padding: 21px;
-  border-color: #303238;
-  border-radius: 20px;
-  min-width: 0;
+.cuts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
 }
-.cuts,
-.cuts [data-slot='tabs-content']:not([hidden]) {
+.cutsMain,
+.cutsMain section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  min-width: 0;
 }
-.cuts [data-slot='tabs-content'] {
-  padding-top: 10px;
+.cutsMain {
+  gap: 32px;
 }
-:is(.cuts, .library, .creationModes) [data-slot='tabs-list'] {
-  width: 100%;
-  height: 43px;
-  background: #101214;
-  border-radius: 12px;
-  padding: 4px;
+.cutsSide {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 14px;
 }
-:is(.cuts, .library, .creationModes) [data-slot='tabs-trigger'] {
-  color: #b4b9bf;
-  gap: 6px;
-  border-radius: 9px;
-}
-:is(.cuts, .library, .creationModes) [data-slot='tabs-trigger'][data-state='active'] {
-  background: #30353a;
-  color: #bcff68;
+.cuts .drop:hover {
+  border-color: var(--color-ring);
+  background: var(--color-selected);
 }
 .cuts .drop {
   border: 1px dashed #617550;
@@ -58,70 +59,22 @@
   overflow-wrap: anywhere;
   gap: 6px;
 }
-.cuts .drop:hover {
-  background: #273221;
-}
-.cuts [data-slot='button'] {
-  border-radius: 10px;
-}
-.cuts .styles {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin-top: -7px;
-}
-.cuts .styles button {
-  padding-inline: 4px;
-  font-size: 12px;
-}
-.cuts .line strong {
-  font-size: 14px;
-}
-.cuts .line button {
-  font-size: 12px;
-  color: #c3cad3;
-}
 .cuts label,
 .cuts .control,
 .cuts .toggle {
   display: block;
   font-size: 13px;
-  color: #c9cdd3;
+  color: var(--color-muted-foreground);
   min-width: 0;
 }
-.cuts input:not([type='color']),
-.cuts select {
-  width: 100%;
-  display: block;
-  border: 1px solid #36393e;
-  background: #121417;
-  color: white;
-  border-radius: 10px;
-  padding: 9px 11px;
-  font-size: 14px;
-  min-width: 0;
-  height: 41px;
-}
-.cuts label :is(input, select) {
-  margin-top: 5px;
-}
-.cuts .toggle,
-.cuts .footerCut {
+.cuts .toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.cuts .footerCut {
-  padding-top: 16px;
-  border-top: 1px solid #34373d;
-}
-.cuts .footerCut button {
-  flex: 1;
-  height: 42px;
-}
 .cuts output {
-  color: #bcff68;
+  color: var(--color-primary);
   font-variant-numeric: tabular-nums;
 }
 .cuts .control [data-slot='slider'] {
@@ -131,8 +84,8 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  background: #121417;
-  border: 1px solid #35393f;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
   border-radius: 10px;
   padding: 6px 10px;
   cursor: pointer;
@@ -152,7 +105,7 @@
   display: grid;
   justify-items: center;
   gap: 7px;
-  background: #121417;
+  background: var(--color-background);
   padding: 14px;
   border-radius: 14px;
 }
@@ -189,29 +142,57 @@
   line-height: 1.16;
 }
 .cuts [role='alert'] {
-  color: #ffa99b;
+  color: var(--color-danger);
 }
-.cuts [data-slot='switch'] {
-  cursor: pointer;
+@media (max-width: 910px) {
+  .cuts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cutsSide {
+    position: static;
+  }
 }
-@media (max-width: 470px) {
-  .cutCard {
-    padding: 15px;
+/* Botões, campos, abas e avisos têm cor, raio e hover só em components/ui. Aqui fica o que é HTML puro. */
+@layer base {
+  * {
+    border-color: var(--color-border);
   }
-  .cuts .styles {
-    grid-template-columns: 1fr 1fr;
+  svg.lucide {
+    width: 17px;
+    height: 17px;
+    flex: none;
   }
-  .cuts .footerCut {
-    flex-wrap: wrap;
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
   }
-  .cuts .footerCut button {
-    padding: 8px;
-    font-size: 13px;
+  /* O conteúdo de <details> fica numa caixa própria: o gap precisa ser dela. */
+  details[open]::details-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: 14px;
   }
-  .cuts [data-slot='tabs-trigger'] {
-    padding-inline: 4px;
-    font-size: 12px;
+  summary {
+    cursor: pointer;
+    transition: color 0.15s;
   }
+  summary:hover {
+    color: var(--color-foreground);
+  }
+  input[type='color'] {
+    width: 36px;
+    height: 32px;
+    cursor: pointer;
+  }
+}
+/* Campo dentro do rótulo respira igual em todas as telas. */
+:is([data-slot='input'], [data-slot='textarea']) + small {
+  display: block;
+  margin-top: 6px;
+}
+label > :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']) {
+  margin-top: 6px;
 }
 :root {
   font:
@@ -220,8 +201,11 @@
   background: #101113;
   color: #f7f6f2;
   color-scheme: dark;
-  --green: #bcff68;
-  --line: #303238;
+  --green: var(--color-primary);
+  --line: var(--color-border);
+  --border: var(--color-border);
+  --panel: var(--color-card);
+  --muted: var(--color-muted-foreground);
   --top: 60px;
   --toast: 24px;
   scroll-padding: calc(var(--top) + 16px) 0 24px;
@@ -250,62 +234,12 @@ main:focus {
 small {
   font-size: 13px;
   letter-spacing: 0;
-  color: #b4b7c0;
+  color: var(--color-muted-foreground);
 }
 main {
   padding: 26px 0 60px;
 }
-button:not([data-slot]),
-a.secondary,
-a.primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 11px;
-  padding: 11px 15px;
-  transition:
-    background-color 0.15s,
-    scale 0.15s;
-}
-button:not([data-slot]):hover {
-  background: #282c30;
-}
-svg.lucide {
-  width: 17px;
-  height: 17px;
-  flex: none;
-}
 
-.primary,
-.primary:hover {
-  background: var(--green);
-  color: #16210e;
-}
-.primary:hover {
-  filter: brightness(1.06);
-}
-.secondary {
-  background: #26292e;
-  border: 1px solid #363940;
-}
-.secondary:hover {
-  background: #32363c;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-button:active:not(:disabled) {
-  scale: 0.96;
-}
-:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 3px;
-}
 h1 {
   font-size: clamp(25px, 3vw, 32px);
   font-weight: 700;
@@ -327,12 +261,12 @@ h3 {
   line-height: 1.35;
 }
 p {
-  color: #b5b9c3;
+  color: var(--color-muted-foreground);
   font-size: 14px;
   line-height: 1.55;
 }
 .panel {
-  background: #1a1c20;
+  background: var(--color-card);
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 22px;
@@ -371,11 +305,32 @@ p {
 }
 .matrix {
   display: grid;
-  grid-template-columns: 1fr 1.08fr 1.08fr;
+  grid-template-columns: 1fr 2.16fr;
   align-items: center;
   gap: 20px;
   border-top: 1px solid var(--line);
   padding: 17px 22px;
+}
+.matrixNets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 16px 20px;
+}
+.networks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.networks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.networks li[data-linked='true'] {
+  border-color: #99c566;
 }
 .accounts h2 small {
   color: #c5f18c;
@@ -384,44 +339,11 @@ p {
   display: block;
   min-width: 0;
   font-size: 13px;
-  color: #c5c7ce;
-}
-.panel :is(input, select, textarea) {
-  display: block;
-  background: #121417;
-  color: #f3f4f6;
-  border: 1px solid #36393e;
-  border-radius: 11px;
-  padding: 11px;
-  width: 100%;
-  margin-top: 6px;
-  min-width: 0;
-  font-size: 14px;
-  text-overflow: ellipsis;
-}
-.panel select:disabled {
-  border-style: dashed;
-  color: #9ca3af;
-  background: #1d1f23;
-}
-.panel select.linked {
-  border-color: #5e7944;
-}
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(335px, 4fr) 6fr;
-  gap: 26px;
-  align-items: start;
+  color: var(--color-muted-foreground);
 }
 .editor {
   display: grid;
   gap: 16px;
-}
-.editor .drop {
-  border: 1px dashed #65765d;
-  background: #202620;
-  padding: 28px 10px;
-  flex-direction: column;
 }
 .drop svg.lucide {
   color: var(--green);
@@ -431,60 +353,16 @@ p {
 .drop span {
   max-width: 100%;
 }
-@media (min-width: 911px) {
-  .workspace.stories {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  }
-}
-.project {
-  padding: 18px;
-}
-.project strong {
-  font-size: 15px;
-}
-.estado[data-slot] {
-  background: #2b2f36;
-  color: #dfe2e8;
-}
-.estado[data-tone='ok'] {
-  background: #27331c;
-  color: var(--green);
-}
-.estado[data-tone='erro'] {
-  background: #43262a;
-  color: #ffb3ad;
-}
-.estado[data-tone='alerta'] {
-  background: #40301f;
-  color: #ffd18a;
-}
-.project progress {
-  display: block;
-  width: 100%;
-  height: 6px;
-  margin-top: 10px;
-  accent-color: var(--green);
-}
 .clip {
   display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
+  grid-template-columns: 150px minmax(0, 1fr);
   gap: 16px;
-  border-top: 1px solid var(--line);
-  margin-top: 14px;
-  padding-top: 14px;
 }
 .clip video {
   width: 100%;
   border-radius: 12px;
   aspect-ratio: 9/16;
   background: #0e0e0e;
-}
-button.dangerIcon {
-  color: #ffaaa6;
-  background: #362429;
-}
-button.dangerIcon:hover {
-  background: #592b31;
 }
 .blank {
   display: grid;
@@ -498,11 +376,8 @@ button.dangerIcon:hover {
   height: 36px;
 }
 @media (max-width: 910px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .matrix {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
   .identity {
     grid-column: 1/-1;
@@ -529,10 +404,6 @@ button.dangerIcon:hover {
   .panel {
     padding: 16px;
   }
-  /* 16px evita o zoom automático do iOS ao focar um campo. */
-  main :is(.panel, .cuts) :is(input:not([type='color']), select, textarea) {
-    font-size: 16px;
-  }
   .matrix {
     padding: 16px;
   }
@@ -548,4 +419,23 @@ button.dangerIcon:hover {
     animation: none !important;
     transition: none !important;
   }
+}
+.acceptedNets summary,
+.howto {
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+}
+.howto {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.rows {
+  display: grid;
+  gap: 16px;
+}
+.rows > * + * {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
