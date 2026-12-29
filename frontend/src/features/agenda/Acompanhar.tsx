@@ -86,7 +86,7 @@ export function Vinculo({ item }: { item: Acompanhado }) {
   return (
     <details open={!feito && saiu(item)}>
       <summary>Vídeo completo · {feito ? 'vínculo confirmado' : 'vínculo pendente'}</summary>
-      <div className="grid gap-3 pt-3">
+      <div className="grid gap-3">
         {item.paiId ? (
           <a className="text-primary hover:underline" href={'https://youtu.be/' + item.paiId} target="_blank" rel="noreferrer">youtu.be/{item.paiId} ↗</a>
         ) : (
@@ -116,7 +116,7 @@ export function Desempenho({ item }: { item: Acompanhado }) {
   return (
     <details>
       <summary>Desempenho</summary>
-      <div className="grid gap-3 pt-3">
+      <div className="grid gap-3">
         <Choice label="Janela" value={janela} onValueChange={(v) => setJanela(v as Janela)} options={Object.entries(JANELAS).map(([value, label]) => ({ value, label: label + ' depois de publicar' }))} />
         <Formulario key={janela + (item.metricas?.[janela]?.em ?? '')} item={item} janela={janela} />
       </div>
@@ -131,9 +131,11 @@ function Formulario({ item, janela }: { item: Acompanhado; janela: Janela }) {
   const corpo = Object.fromEntries(Object.entries(valores).map(([k, v]) => [k, v.trim() === '' ? null : Number(v)]))
   return (
     <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void enviar('/api/agenda/metricas', { id: item.id, janela, valores: corpo }, 'Desempenho salvo.') }}>
+      <div className="grid grid-cols-2 gap-3">
       {(Object.keys(CAMPOS) as Campo[]).map((k) => (
         <label key={k}>{CAMPOS[k]} <Input type="number" min={0} step="any" value={valores[k]} placeholder="Sem dado" onChange={(e) => setValores({ ...valores, [k]: e.target.value })} /></label>
       ))}
+      </div>
       <small>Deixe vazio o que a rede não informa. Zero significa que ela informou zero. Conversões são os inscritos ou seguidores ganhos.</small>
       {atual && <small>Fonte: {atual.fonte} · {new Date(atual.em).toLocaleString('pt-BR')}</small>}
       <div className="acoes">
@@ -155,9 +157,9 @@ export function Comparacao({ itens }: { itens: Acompanhado[] }) {
   const grupos = [...projetos.values()].filter((g) => g.some((i) => i.formato === 'longo' || i.pai))
   if (!grupos.length) return null
   return (
-    <details className="copiar mb-4">
+    <details className="mt-6">
       <summary>Comparar documentários e cortes</summary>
-      <div className="grid gap-3 pt-3">
+      <div className="grid gap-3">
         <Choice label="Janela da comparação" value={janela} onValueChange={(v) => setJanela(v as Janela)} options={Object.entries(JANELAS).map(([value, label]) => ({ value, label: label + ' depois de publicar' }))} />
         {grupos.map((g) => (
           <div key={g[0].id} className="overflow-x-auto">

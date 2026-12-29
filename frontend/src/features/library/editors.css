@@ -27,7 +27,7 @@
   align-items: center;
 }
 .captionWords input[data-now='true'] {
-  border-color: var(--green);
+  border-color: var(--color-primary);
 }
 .captionWords input[data-changed='true'] {
   text-decoration: underline;

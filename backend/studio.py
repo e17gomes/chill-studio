@@ -79,6 +79,7 @@ dist=base/'frontend/dist'
 @app.get('/lixeira')
 @app.get('/contas')
 @app.get('/criacoes')
+@app.get('/dark')
 def home():
     # Browsers with the earlier JS bundle still fetch these URLs as JSON.
     if request.path in ('/agenda','/lixeira') and (request.headers.get('Sec-Fetch-Dest')=='empty' or 'application/json' in request.headers.get('Accept','')) and 'text/html' not in request.headers.get('Accept',''):

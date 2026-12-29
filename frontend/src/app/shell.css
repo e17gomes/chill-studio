@@ -76,7 +76,7 @@ textarea,
 
 .studioFrame {
   --top: 44px;
-  --rail: 194px;
+  --rail: 200px;
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr);
   grid-template-rows: var(--top) minmax(0, 1fr);
@@ -151,11 +151,23 @@ textarea,
   color: var(--color-primary);
   font-weight: 600;
 }
-.studioRail a:nth-of-type(5) {
+.studioRail a[href='/lixeira'] {
   margin-top: auto;
 }
-.studioRail a:nth-of-type(4) {
-  margin-bottom: 20px;
+.studioRail a[href='/agenda'] {
+  margin-block: 18px;
+}
+.studioRail .railGroup {
+  margin-top: 18px;
+  padding: 0 12px 4px;
+  font-size: 12px;
+}
+[data-compact='true'] .railGroup {
+  height: 1px;
+  margin: 10px 8px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-border);
 }
 .studioRail a svg.lucide {
   height: 18px;
@@ -236,9 +248,11 @@ textarea,
     padding: 6px 0;
     gap: 4px;
   }
-  .studioRail a:nth-of-type(5),
-  .studioRail a:nth-of-type(4) {
+  .studioRail a[href] {
     margin: 0;
+  }
+  .studioRail .railGroup {
+    display: none;
   }
 }
 @media (min-width: 911px) and (max-width: 1020px) {

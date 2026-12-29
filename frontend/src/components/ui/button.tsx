@@ -16,7 +16,7 @@ const buttonVariants = cva(
         secondary:
           "border border-input bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground",
         danger:
-          "border border-transparent bg-danger/15 text-danger hover:bg-danger/30 focus-visible:ring-danger/40",
+          "text-danger hover:bg-danger/15 focus-visible:ring-danger/40 data-[size=icon]:not-hover:text-muted-foreground",
         ghost:
           "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
