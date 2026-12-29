@@ -30,16 +30,16 @@ export function Identity({ value, onChange, photos, setPhotos, gemini }: {
     }
   }
   return (
-    <details className="voicesBox">
+    <details>
       <summary>Identidade visual das imagens de IA</summary>
-      <div className="grid gap-3 pt-3">
+      <div className="grid gap-3">
         <label>
           Estilo deste vídeo
           <Textarea rows={2} maxLength={500} value={value.estilo} placeholder="Vazio usa o estilo do canal. Em inglês funciona melhor." onChange={(e) => onChange({ ...value, estilo: e.target.value })} />
         </label>
         <p>Personagens e lugares que se repetem. A descrição entra em toda cena que cita o nome.</p>
         {value.fichas.map((f, i) => (
-          <div key={i} className="grid gap-2 border border-border rounded-xl p-3">
+          <div key={i} className="grid gap-2 pb-4 border-b">
             <label>Nome <Input value={f.nome} maxLength={60} onChange={(e) => card(i, { nome: e.target.value })} /></label>
             <label>Aparência fixa <Textarea rows={2} maxLength={400} value={f.descricao} placeholder="50-year-old man, grey beard, navy wool coat" onChange={(e) => card(i, { descricao: e.target.value })} /></label>
             <Button type="button" variant="ghost" onClick={() => onChange({ ...value, fichas: value.fichas.filter((_, k) => k !== i) })}>Remover</Button>

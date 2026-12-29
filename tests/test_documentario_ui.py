@@ -54,7 +54,7 @@ def test(fotos=None):
              patch.object(montagem,'montar',montar),patch.object(cortes,'cortar',cortar),patch.object(montagem,'refazer',side_effect=refazer) as refeita,patch.object(material,'preco',return_value=.0336), \
              patch.object(capas,'duration',lambda v:720 if v.name.endswith('video.mp4') else duracao(v)):
             agenda.install(app,base,pool,studio.clip);rotas.install(app,base,pool);capas.install(app,base,pool,studio.store,agenda.lock)
-            for rota,f in (('/lista',studio.listing),('/video/<i>/<name>',studio.video),('/',studio.home),('/agenda',studio.home),('/criacoes',studio.home),('/assets/<path:name>',studio.asset)):app.add_url_rule(rota,view_func=f)
+            for rota,f in (('/lista',studio.listing),('/video/<i>/<name>',studio.video),('/',studio.home),('/agenda',studio.home),('/criacoes',studio.home),('/dark',studio.home),('/assets/<path:name>',studio.asset)):app.add_url_rule(rota,view_func=f)
             app.add_url_rule('/fila/<i>/<name>',view_func=studio.queue,methods=['POST'])
             server=create_server(app,host='127.0.0.1',port=0);threading.Thread(target=server.run,daemon=True).start();url=f'http://127.0.0.1:{server.effective_port}'
             try:
@@ -63,7 +63,7 @@ def test(fotos=None):
                     erros=[];t.on('pageerror',lambda e:erros.append(str(e)));t.add_init_script(BRIDGE)
                     def foto(nome):
                         if fotos:t.screenshot(path=f'{fotos}/{nome}.png')
-                    botao=lambda nome:t.get_by_role('button',name=nome,exact=True)
+                    botao=lambda nome:t.get_by_role('button',name=nome,exact=True);aba=lambda nome:t.get_by_role('tab',name=nome,exact=True).click()
                     try:
                         t.goto(f'{url}/#{ID}')
                         # Revisão das cenas antes de montar: refazer uma, corrigir o quadro e mudar o limite.
@@ -74,32 +74,38 @@ def test(fotos=None):
                         t.get_by_role('combobox',name='Quadro nos cortes').click();t.get_by_role('option',name='Imagem inteira',exact=False).click();botao('Salvar quadro').click()
                         t.wait_for_function('()=>[...document.querySelectorAll("button")].some(x=>x.textContent==="Salvar quadro"&&x.disabled)')
                         assert json.loads((p/'montagem.json').read_text(encoding='utf8'))['imagens'][1][0]['enquadro']['modo']=='inteiro'
-                        t.get_by_text('Gastos ·',exact=False).click();t.get_by_label('Limite de gasto em dólares').fill('3');botao('Salvar limite').click();t.get_by_text('Limite salvo.').wait_for();foto('3-gastos');assert custos.ler(p)['limite']==3
+                        aba('Gastos');t.get_by_label('Limite de gasto em dólares').fill('3');botao('Salvar limite').click();t.get_by_text('Limite salvo.').wait_for();foto('3-gastos');assert custos.ler(p)['limite']==3
                         botao('Montar vídeo').click()
                         # Cortes sugeridos, capítulos com tempo e miniatura deitada.
-                        t.get_by_text('Cortes para Shorts e TikTok').wait_for();t.get_by_label('Título').nth(4).wait_for()
+                        aba('Fazer cortes');t.get_by_text('Cortes para Shorts e TikTok').wait_for();t.get_by_label('Título').nth(4).wait_for()
                         foto('4-cortes')
                         t.get_by_text('Capítulos com os tempos reais').click();t.get_by_text('1:20 a 2:40',exact=False).wait_for()
-                        botao('Gerar 5 cortes').click();t.get_by_text('1 prontos',exact=False).wait_for()
-                        botao('Editar capa').first.click();t.get_by_label('Título da capa').fill('O farol apagou');botao('Salvar e atualizar prévia').click();t.locator('.coverPreview[data-wide=true] img').wait_for()
+                        botao('Gerar 5 cortes').click();t.get_by_text('· 1 pronto',exact=False).wait_for();aba('Vídeos')
+                        botao('Editar capa').first.click();t.get_by_label('Título da capa').fill('O farol apagou');botao('Salvar e atualizar prévia').click();t.locator('.coverPreview[data-wide=true] img').wait_for(timeout=40000)
                         t.get_by_text('Tamanho da lista do YouTube no celular').wait_for();t.wait_for_timeout(500);foto('5-miniatura');t.keyboard.press('Escape')
                         # Vídeo completo por envio manual; o corte fica ligado a ele.
                         for n in ('video.mp4','corte_1.mp4'):t.evaluate('n=>fetch("/fila/'+ID+'/"+n,{method:"POST"})',n)
-                        t.goto(url+'/agenda');longo=t.locator('article').filter(has_text='YouTube · vídeo longo');longo.wait_for();foto('6-agenda')
+                        t.goto(url+'/agenda');t.locator('.agenda .abrir').nth(1).wait_for()
+                        def abrir(cartao): # só um vídeo fica aberto por vez
+                            g=t.locator('.grupo').filter(has=cartao)
+                            if g.get_attribute('data-aberto')=='false':g.locator('.abrir').click()
+                        longo=t.locator('article').filter(has_text='YouTube · vídeo longo');abrir(longo);longo.wait_for();foto('6-agenda')
                         assert longo.get_by_role('button',name='Agendar no Buffer').count()==0 and '#Shorts' not in longo.locator('textarea').input_value()
                         s=studio.store;f=next(x for x in (base/'fila').glob('*.json') if s.load(x).get('formato'));ontem=datetime.now(timezone(timedelta(hours=-3)))-timedelta(hours=30)
-                        s.save(f,dict(s.load(f),quando=ontem.strftime('%Y-%m-%dT%H:%M')));t.reload()
+                        s.save(f,dict(s.load(f),quando=ontem.strftime('%Y-%m-%dT%H:%M')));t.reload();t.locator('.agenda .abrir').nth(1).wait_for();abrir(longo)
                         longo.get_by_label('Link do vídeo no YouTube').fill('https://youtu.be/abcdefghijk');longo.get_by_role('button',name='Registrar publicação').click();longo.get_by_text('Publicado',exact=False).first.wait_for()
-                        curto=t.locator('article.youtube').filter(has_text='Vídeo completo · vínculo pendente');curto.locator('summary',has_text='vínculo').click();curto.get_by_role('button',name='Já associei no Studio').click();t.locator('summary',has_text='vínculo confirmado').wait_for()
-                        longo.locator('summary',has_text='Desempenho').click();longo.get_by_label('Visualizações').fill('0');longo.get_by_role('button',name='Salvar números').click();t.get_by_text('Desempenho salvo.').wait_for()
-                        t.get_by_text('Comparar documentários e cortes').click();linha=t.locator('tr',has_text='Vídeo completo');assert linha.locator('td').all_inner_texts()[2:]==['0','sem dado','sem dado','sem dado']
+                        curto=t.locator('article.youtube').filter(has_text='Vídeo completo · vínculo pendente');abrir(curto);curto.locator('summary',has_text='vínculo').click();curto.get_by_role('button',name='Já associei no Studio').click();t.locator('summary',has_text='vínculo confirmado').wait_for()
+                        abrir(longo);longo.locator('summary',has_text='Desempenho').click();longo.get_by_label('Visualizações').fill('0');longo.get_by_role('button',name='Salvar números').click();t.get_by_text('Desempenho salvo.').wait_for()
+                        t.get_by_text('Comparar documentários e cortes').click();linha=t.locator('tr',has_text='Vídeo completo');linha.wait_for();numeros=linha.locator('td').all_inner_texts()[2:];assert numeros==['0','sem dado','sem dado','sem dado'],numeros
                         foto('7-acompanhar')
                         # Roteiro com capítulos na criação.
-                        t.goto(url+'/criacoes');t.get_by_text('Canal dark',exact=False).first.click();t.get_by_role('combobox',name='Duração').click();t.get_by_role('option',name='8 minutos',exact=False).click()
-                        t.get_by_label('Resposta da outra IA').fill(json.dumps(roteiro_de(3,4)));t.get_by_role('button',name='Usar resposta',exact=False).click()
+                        t.goto(url+'/criacoes');t.get_by_role('link',name='Canal dark').click();t.get_by_role('combobox',name='Duração').click();t.get_by_role('option',name='8 minutos',exact=False).click()
+                        t.locator('[data-step=roteiro]').click();t.get_by_label('Resposta da outra IA').fill(json.dumps(roteiro_de(3,4)));t.get_by_role('button',name='Usar resposta',exact=False).click()
                         t.get_by_role('button',name='Subir capítulo 3').click();t.get_by_label('Capítulo 2',exact=True).get_by_text('Parte 2',exact=False).first.wait_for();foto('8-criar')
                         t.get_by_role('button',name='Salvar roteiro',exact=False).click();t.get_by_text('Roteiro salvo',exact=False).first.wait_for()
-                        t.reload();t.get_by_text('Canal dark',exact=False).first.click();t.get_by_text('Roteiros salvos',exact=False).click();t.get_by_role('button',name='Abrir roteiro Farol').click()
+                        t.get_by_role('link',name='Meus vídeos').click();t.get_by_role('heading',name='Meus vídeos').wait_for();t.get_by_role('link',name='Canal dark').click()
+                        t.get_by_label('Capítulo 2',exact=True).get_by_text('Parte 2',exact=False).first.wait_for() # trocar de tela não perde o roteiro
+                        t.reload();t.get_by_text('Roteiros salvos',exact=False).click();t.get_by_role('button',name='Abrir roteiro Farol').click()
                         t.get_by_label('Capítulo 2',exact=True).get_by_text('Parte 2',exact=False).first.wait_for();foto('9-reaberto')
                         assert not erros,erros
                     except Exception:

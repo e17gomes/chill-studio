@@ -6,7 +6,7 @@ import {ask} from '../../components/Confirmation'
 import {ProjectIcon} from './ProjectIcon'
 import {native} from '../../lib/native'
 import {Media} from '../../components/Media'
-import { ArrowLeft, Captions, Check, Clapperboard, Image as ImageIcon, Scissors, Search, Star, X } from 'lucide-react'
+import { ArrowLeft, Captions, Check, Clapperboard, Image as ImageIcon, Moon, Scissors, Search, Star, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
@@ -71,7 +71,8 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
       await api('/fila/' + src, {})
       await client.invalidateQueries({ queryKey: ['agenda'] })
       toast.success('Confira o texto e o horário antes de agendar.')
-      await go({ to: '/agenda' })
+      // Publicar abre já neste vídeo: é o nome que o Studio dá à cópia na fila.
+      await go({ to: '/agenda', hash: p.id + '-' + name.replace(/\.[^.]+$/, '').slice(0, 48) + '.mp4' })
     } catch (e) {
       error(e)
     } finally {
@@ -91,17 +92,17 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
             Preparar publicação
           </Button>
           {p.tipo === 'corte' && (
-            <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('legendas')}>
+            <Button variant="ghost" aria-haspopup="dialog" onClick={() => edit('legendas')}>
               <Captions />
               Editar legendas
             </Button>
           )}
-          <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('capa')}>
+          <Button variant="ghost" aria-haspopup="dialog" onClick={() => edit('capa')}>
             <ImageIcon />
             Editar capa
           </Button>
           <Button
-            variant="secondary" size="icon"
+            variant="ghost" size="icon"
             onClick={()=>native<string>({route:'/video/'+src,download:true}).then(name=>toast.success(name+' salvo em Downloads')).catch(error)}
             aria-label="Baixar MP4"
             title="Baixar MP4"
@@ -240,17 +241,16 @@ function OpenProject({ project: p }: { project: Project }) {
           </Button>
         )}
       </div>
-      {p.estado === 'Pronto' ? (
+      {p.dark && done ? (
+        <>
+          {p.msg && <p>{p.msg}</p>}
+          <DarkProject key={p.estado} project={p}>{p.clips.length > 0 && <Clips project={p} />}</DarkProject>
+        </>
+      ) : p.estado === 'Pronto' ? (
         <>
           {p.tipo === 'criacao' && p.msg && <p>{p.msg}</p>}
           <Clips project={p} />
-          {p.dark && <DarkProject project={p} />}
           {!p.clips.length && <p>Sem vídeos. Confira a lixeira para restaurar um corte.</p>}
-        </>
-      ) : p.dark && done ? (
-        <>
-          {p.msg && <p>{p.msg}</p>}
-          <DarkProject project={p} />
         </>
       ) : p.estado === 'Aguardando revisão' ? (
         <ReviewProject project={p} />
@@ -306,20 +306,8 @@ export function Library() {
   const free = onScreen.filter((p) => finished.includes(p.estado))
   const marked = free.filter((p) => marks.ids.has(p.id))
   return (
-    <div className="shelf">
-      <div className="line flex-wrap">
-        <h1>Meus vídeos</h1>
-        {!!data?.length && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" asChild>
-              <Link to="/cortes"><Scissors /> Cortar vídeo</Link>
-            </Button>
-            <Button variant="secondary" asChild>
-              <Link to="/criacoes"><Clapperboard /> Criar episódio</Link>
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="shelf" data-picking={marked.length > 0}>
+      <h1>Meus vídeos</h1>
       {isError && <p role="alert">Não foi possível consultar seus vídeos.</p>}
       {!data && !isError && (
         <p role="status" className="flex items-center gap-2">
@@ -335,6 +323,11 @@ export function Library() {
               <Scissors />
               <h2>Cortar um vídeo longo</h2>
               <p>Envie um arquivo ou um link do YouTube. O Studio acha os melhores trechos e entrega com legenda.</p>
+            </Link>
+            <Link to="/dark" className="panel">
+              <Moon />
+              <h2>Fazer um vídeo narrado</h2>
+              <p>Escolha o canal e o tema. O Studio pesquisa, narra e monta, de 30 segundos a um documentário.</p>
             </Link>
             <Link to="/criacoes" className="panel">
               <Clapperboard />
@@ -374,7 +367,7 @@ export function Library() {
             <p>{search ? 'Nenhum vídeo com esse nome.' : tab === 'corte' ? 'Nenhum corte por enquanto.' : 'Nenhum episódio por enquanto.'}</p>
           )}
           {free.length > 0 && (
-            <div className="batchBar" data-active={marked.length > 0}>
+            <div className="batchBar quiet" data-active={marked.length > 0}>
               <SelectAll total={free.length} marked={marked.length} onChange={(on) => marks.set(free.map((p) => p.id), on)} />
               {marked.length > 0 && (
                 <Button

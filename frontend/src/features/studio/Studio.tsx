@@ -9,7 +9,6 @@ import { toast } from 'sonner'
 import { useNavigate } from '@tanstack/react-router'
 import { Clapperboard } from 'lucide-react'
 import { api, client, error, starting } from '../../lib/api'
-import Dark from '../creations/Dark'
 import Director from '../creations/Director'
 import { looks } from '../creations/directorPlan'
 import './workspace.css'
@@ -218,8 +217,8 @@ function Stories() {
           </SelectContent>
         </Select>} />
       </label>
-      <details className="voicesBox">
-        <summary>Vozes e velocidade</summary>{' '}
+      <details>
+        <summary>Vozes e velocidade</summary>
         {select('mode', 'Interpretação', [
           { value: 'auto', label: 'Automática pelo roteiro' },
           { value: 'dialogue', label: 'Diálogo entre personagens' },
@@ -270,18 +269,14 @@ export default function Studio() {
   return (
     <Tabs className="creationModes gap-6 min-w-0" defaultValue="director">
       <div className="line flex-wrap">
-        <h1>Criar episódio</h1>
+        <h1>Episódio animado</h1>
         <TabsList aria-label="Modo de criação" className="w-auto">
           <TabsTrigger value="director" className="px-4">Com roteiro</TabsTrigger>
-          <TabsTrigger value="dark" className="px-4">Canal dark</TabsTrigger>
           <TabsTrigger value="local" className="px-4">Diálogo rápido</TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="director" forceMount>
         <Director />
-      </TabsContent>
-      <TabsContent value="dark" forceMount>
-        <Dark />
       </TabsContent>
       <TabsContent value="local">
         <Stories />

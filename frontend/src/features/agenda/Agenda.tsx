@@ -6,16 +6,18 @@ import { Textarea } from '../../components/ui/textarea'
 import {ask} from '../../components/Confirmation'
 import {api} from '../../lib/native'
 import { discardMany } from '../../lib/api'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import {Media} from '../../components/Media'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarClock, Clock, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, Clock, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Choice } from '../../components/Choice'
+import { SelectAll } from '../../components/SelectAll'
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import './agenda.css'
 import {
   AlertDialog,
@@ -651,6 +653,9 @@ export default function Agenda() {
   const cliente = useQueryClient()
   const { data, error, isFetching, refetch } = useQuery({ queryKey: CHAVE, queryFn: buscarAgenda })
   const [rede, setRede] = useState('')
+  // Vídeo aberto; sem escolha, o que veio de Meus vídeos ou o primeiro da lista.
+  const veio = useLocation({ select: (l) => l.hash })
+  const [escolhido, abrir] = useState<string>()
   const [progresso, setProgresso] = useState('')
   const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set())
   const [conexoes, setConexoes] = useState<Record<string, boolean>>({})
@@ -688,7 +693,6 @@ export default function Agenda() {
   const visiveis = itens.filter((i) => passa(i, rede, progresso))
   const disponiveis = visiveis.filter((i) => !estaBloqueado(i))
   const selecionados = disponiveis.filter((i) => marcados.has(i.id))
-  const todos = disponiveis.length > 0 && selecionados.length === disponiveis.length
 
   function filtrar(r: string, p: string) {
     setRede(r)
@@ -697,11 +701,10 @@ export default function Agenda() {
     setMarcados(new Set(selecionados.filter((i) => passa(i, r, p)).map((i) => i.id)))
   }
 
-  function marcar(id: string, marcado: boolean) {
+  function marcar(ids: string[], marcado: boolean) {
     setMarcados((atual) => {
       const novo = new Set(atual)
-      if (marcado) novo.add(id)
-      else novo.delete(id)
+      for (const id of ids) marcado ? novo.add(id) : novo.delete(id)
       return novo
     })
   }
@@ -743,6 +746,9 @@ export default function Agenda() {
   for (const i of itens) grupos.set(i.arquivo, [...(grupos.get(i.arquivo) ?? []), i])
   grupos.forEach((g) => g.sort((a, b) => a.rede.localeCompare(b.rede)))
 
+  const naTela = [...grupos.keys()].filter((a) => grupos.get(a)!.some((i) => visiveis.includes(i)))
+  const aberto = escolhido ?? (naTela.includes(veio) ? veio : naTela[0])
+
   function copiar(grupo: Item[], de: Rede, campos: ReadonlySet<Copiavel>) {
     const origem = cartoes.current.get(grupo.find((i) => i.rede === de)?.id ?? '')
     const destinos = grupo.filter((i) => i.rede !== de && !estaBloqueado(i))
@@ -756,7 +762,9 @@ export default function Agenda() {
 
   async function agendarSelecionados() {
     const alvos = selecionados.map((i) => cartoes.current.get(i.id))
-    if (!alvos.length || alvos.some((c) => !c?.pronto())) {
+    const falta = alvos.findIndex((c) => !c?.pronto())
+    if (!alvos.length || falta >= 0) {
+      if (falta >= 0) abrir(selecionados[falta].arquivo)
       toast.error('Confira as contas, títulos, tamanho dos textos e horários futuros de todos os selecionados.')
       return
     }
@@ -816,19 +824,14 @@ export default function Agenda() {
           )}
 
           <div className="filtros">
-            <label className="opcao">
-              <Checkbox
-                checked={todos}
-                disabled={!disponiveis.length}
-                ref={(el) => {
-                  if (el) el.indeterminate = selecionados.length > 0 && !todos
-                }}
-                onChange={(e) =>
-                  setMarcados(new Set(e.target.checked ? disponiveis.map((i) => i.id) : []))
-                }
-              />
-              Selecionar todos
-            </label>
+            <Tabs value={progresso || 'todos'} onValueChange={(v) => filtrar(rede, v === 'todos' ? '' : v)}>
+              <TabsList aria-label="Filtrar status">
+                {([['todos', 'Todos'], ['draft', 'Rascunhos'], ['sent', 'Agendados'], ['error', 'Atenção']] as const).map(([v, label]) => {
+                  const n = itens.filter((i) => passa(i, rede, v === 'todos' ? '' : v)).length
+                  return <TabsTrigger key={v} value={v} className="px-3">{label} <small>{n}</small></TabsTrigger>
+                })}
+              </TabsList>
+            </Tabs>
             <Choice
               label="Filtrar rede"
               value={rede}
@@ -841,20 +844,12 @@ export default function Agenda() {
                 })),
               ]}
             />
-            <Choice
-              label="Filtrar status"
-              value={progresso}
-              onValueChange={(v) => filtrar(rede, v)}
-              options={[
-                { value: '', label: 'Todos os status' },
-                { value: 'draft', label: 'Rascunhos' },
-                { value: 'sent', label: 'Agendados' },
-                { value: 'error', label: 'Atenção' },
-              ]}
-            />
           </div>
-
-          <Comparacao itens={itens} />
+          {disponiveis.length > 0 && (
+            <div className="todos">
+              <SelectAll total={disponiveis.length} marked={selecionados.length} onChange={(v) => setMarcados(new Set(v ? disponiveis.map((i) => i.id) : []))} />
+            </div>
+          )}
 
           {selecionados.length > 0 && (
           <form
@@ -868,11 +863,7 @@ export default function Agenda() {
           >
             <div className="linha">
               <h2>Agendar vários de uma vez</h2>
-              <p className="resumo" aria-live="polite">
-                {ocupado
-                  ? 'Processando…'
-                  : `${selecionados.length} de ${disponiveis.length} selecionados`}
-              </p>
+              <p className="resumo" aria-live="polite">{ocupado && 'Processando…'}</p>
             </div>
             <SchedulePicker
               label="Primeiro horário"
@@ -923,15 +914,42 @@ export default function Agenda() {
 
           <div className="lista">
             {/* Itens filtrados continuam montados para não perder edições. */}
-            {[...grupos].map(([arquivo, grupo]) => (
-              <div key={arquivo} className="grupo" hidden={!grupo.some((i) => visiveis.includes(i))}>
+            {[...grupos].map(([arquivo, grupo]) => {
+              const livres = grupo.filter((i) => disponiveis.includes(i))
+              const marcadosAqui = livres.filter((i) => selecionados.includes(i)).length
+              return (
+              <section key={arquivo} className="grupo" data-aberto={arquivo === aberto} hidden={!naTela.includes(arquivo)}>
+                <header>
+                  <Checkbox
+                    aria-label={'Selecionar vídeo ' + grupo[0].titulo}
+                    checked={livres.length > 0 && marcadosAqui === livres.length}
+                    disabled={!livres.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = marcadosAqui > 0 && marcadosAqui < livres.length
+                    }}
+                    onChange={(e) => marcar(livres.map((i) => i.id), e.target.checked)}
+                  />
+                  <Button type="button" variant="ghost" className="abrir" aria-expanded={arquivo === aberto} onClick={() => abrir(arquivo === aberto ? '' : arquivo)}>
+                    <strong>{grupo[0].titulo || 'Sem título'}</strong>
+                    <span className="redes">
+                      {grupo.map((i) => (
+                        <span key={i.id} data-situacao={situacao(i)} title={`${REDES[i.rede].nome}: ${i.status || 'Rascunho'}`}>
+                          <RedeIcone rede={i.rede} /> {i.status || 'Rascunho'}
+                          {i.quando && ' · ' + i.quando.slice(8, 10) + '/' + i.quando.slice(5, 7) + ' ' + i.quando.slice(11, 16)}
+                        </span>
+                      ))}
+                    </span>
+                    <ChevronDown aria-hidden="true" />
+                  </Button>
+                </header>
                 <Media
-                  controls
+                  controls={arquivo === aberto}
                   playsInline
                   preload="metadata"
                   src={`/previa/${encodeURIComponent(grupo[0].id)}#t=0.2`}
                   aria-label={`Prévia de ${grupo[0].titulo}`}
                 />
+                <div className="versoes" hidden={arquivo !== aberto}>
                 {new Set(grupo.map((i) => i.rede)).size > 1 && (
                   <Copiar
                     redes={grupo.map((i) => i.rede)}
@@ -951,15 +969,18 @@ export default function Agenda() {
                     agenda={data}
                     oculto={!visiveis.includes(item)}
                     marcado={selecionados.includes(item)}
-                    onMarcar={(m) => marcar(item.id, m)}
+                    onMarcar={(m) => marcar([item.id], m)}
                     onConexao={informarConexao}
                     confirmar={confirmar}
                   />
                 ))}
-              </div>
-            ))}
+                </div>
+              </section>
+              )
+            })}
             {!visiveis.length && <div className="vazio">Nenhuma publicação com esses filtros.</div>}
           </div>
+          <Comparacao itens={itens} />
         </>
       )}
       {revisao && <Conferencia revisao={revisao} fechar={revisao.resolver} />}

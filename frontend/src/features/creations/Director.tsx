@@ -8,9 +8,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, copy, client, error, starting } from '../../lib/api'
-import { ArrowLeft, ArrowRight, Check, Circle, ClipboardPaste, ImageIcon, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Circle, ClipboardPaste, ImageIcon, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Choice } from '../../components/Choice'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
+import { StepList, StepNav, focusStep } from '../../components/Steps'
+import { Tabs, TabsContent } from '../../components/ui/tabs'
 import {
   cameras,
   describe,
@@ -119,7 +120,6 @@ function Editor({ initial }: { initial: Book }) {
   const [shots, setShots] = useState<Record<string, Shot>>({})
   const actorKey = (a: Actor) => JSON.stringify([a.name, a.look, a.voice, visual(s)])
   const sceneKey = JSON.stringify([visual(s), s.actors, scenes.slice(0, at + 1)])
-  const here = STEPS.findIndex(([id]) => id === step)
   const done: Record<string, boolean> = { roteiro: scenes.length > 0, elenco: s.actors.length > 0, cenas: scenes.length > 0 }
   // Sem texto próprio, mostra o que as cenas dizem; só vira texto do episódio se a pessoa mexer.
   const written = e.script === undefined && step === 'roteiro' ? writeScript(s, e) : ''
@@ -135,10 +135,7 @@ function Editor({ initial }: { initial: Book }) {
   })
   function goTo(next: string) {
     setStep(next)
-    // O botão clicado sai da tela com a etapa; o foco segue para a aba aberta.
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`.director [data-step="${next}"]`)?.focus(),
-    )
+    focusStep(next)
   }
   function reset() {
     setJson('')
@@ -422,13 +419,7 @@ function Editor({ initial }: { initial: Book }) {
           </small>
       </div>
       <Tabs className="min-w-0 gap-5" value={step} onValueChange={setStep}>
-        <TabsList className="steps" aria-label="Etapas do episódio">
-          {STEPS.map(([id, label], i) => (
-            <TabsTrigger key={id} value={id} data-step={id} data-done={done[id]}>
-              <i aria-hidden="true">{done[id] && step !== id ? <Check /> : i + 1}</i> {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <StepList steps={STEPS} step={step} done={done} label="Etapas do episódio" />
         <div className="panel desk">
         <TabsContent value="elenco" className="step">
           <div>
@@ -951,12 +942,7 @@ function Editor({ initial }: { initial: Book }) {
             </aside>
           )}
         </TabsContent>
-        <footer className="stepNav">
-          {here > 0 && (
-            <Button variant="ghost" onClick={() => goTo(STEPS[here - 1][0])}>
-              <ArrowLeft aria-hidden="true" /> {STEPS[here - 1][1]}
-            </Button>
-          )}
+        <StepNav steps={STEPS} step={step} go={goTo} next={step !== 'roteiro' || scenes.length > 0}>
           {step === 'roteiro' && !scenes.length && (
             <Button
               variant="ghost"
@@ -968,12 +954,7 @@ function Editor({ initial }: { initial: Book }) {
               Prefiro montar cena por cena
             </Button>
           )}
-          {here < 3 && (step !== 'roteiro' || scenes.length > 0) && (
-            <Button className="next" onClick={() => goTo(STEPS[here + 1][0])}>
-              Próximo: {STEPS[here + 1][1]} <ArrowRight aria-hidden="true" />
-            </Button>
-          )}
-        </footer>
+        </StepNav>
         </div>
       </Tabs>
     </fieldset>

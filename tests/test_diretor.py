@@ -155,7 +155,7 @@ def test():
                 # Trocar de tela logo depois de escrever não perde nada, e ninguém clicou em salvar
                 p.get_by_role('link',name='Meus vídeos').click()
                 p.get_by_role('heading',name='Meus vídeos').wait_for()
-                p.get_by_role('navigation').get_by_role('link',name='Criar episódio').click()
+                p.get_by_role('navigation').get_by_role('link',name='Episódio animado').click()
                 p.get_by_role('combobox',name='Série',exact=True).filter(has_text='2 · Noites da Lia').wait_for()
                 p.locator('.scenes button').filter(has_text='Cena 4').wait_for()
                 p.get_by_text('Salvo neste PC').wait_for()
@@ -186,7 +186,7 @@ def test():
                 p.unroute('**/api/diretor/gerar')
                 # Gerar leva para Meus vídeos; ao voltar, a escolha paga não fica ligada
                 p.get_by_role('heading',name='Meus vídeos').wait_for()
-                p.get_by_role('navigation').get_by_role('link',name='Criar episódio').click()
+                p.get_by_role('navigation').get_by_role('link',name='Episódio animado').click()
                 p.get_by_role('combobox',name='Série',exact=True).filter(has_text='2 · Noites da Lia').wait_for()
                 p.locator('[data-step=montar]').click()
                 p.get_by_role('combobox',name='Imagem do vídeo').filter(has_text='Animação do Studio').wait_for()

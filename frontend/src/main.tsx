@@ -1,8 +1,8 @@
 import { Button } from './components/ui/button'
-import Modules from './features/modules/Modules'
+import Modules, { Storage } from './features/modules/Modules'
 import {Confirmation} from './components/Confirmation'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
   createRootRoute,
@@ -11,22 +11,24 @@ import {
   Link,
   Outlet,
   RouterProvider,
+  useLocation,
 } from '@tanstack/react-router'
 import { Toaster } from 'sonner'
 import {
   CalendarDays,
   Clapperboard,
   Film,
+  Moon,
   Scissors,
   Settings,
   Trash2,
-  Users,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react'
 import './app/style.css'
 import Studio from './features/studio/Studio'
 import Cuts from './features/cuts/Cuts'
+import Dark from './features/creations/Dark'
 import Agenda from './features/agenda/Agenda'
 import Accounts from './features/accounts/Accounts'
 import { Library, Trash } from './features/library/Library'
@@ -39,15 +41,35 @@ import './app/shell.css'
 const pages = [
   ['/', 'Meus vídeos', Film, Library],
   ['/cortes', 'Cortar vídeo', Scissors, Cuts],
-  ['/criacoes', 'Criar episódio', Clapperboard, Studio],
+  ['/dark', 'Canal dark', Moon, Dark],
+  ['/criacoes', 'Episódio animado', Clapperboard, Studio],
   ['/agenda', 'Publicar', CalendarDays, Agenda],
-  ['/contas', 'Contas', Users, Accounts],
   ['/lixeira', 'Lixeira', Trash2, Trash],
-  ['/modulos', 'Ajustes', Settings, Modules],
+  ['/contas', 'Ajustes', Settings, Accounts],
 ] as const
+/** Ajustes é um item só no menu; as partes ficam lado a lado dentro dele. */
+const settings = [
+  ['/contas', 'Contas', Accounts],
+  ['/modulos', 'Recursos', Modules],
+  ['/espaco', 'Espaço em disco', Storage],
+] as const
+function SettingsPage({ children }: { children: ReactNode }) {
+  return (
+    <div className="settings">
+      <h1>Ajustes</h1>
+      <nav aria-label="Partes dos Ajustes">
+        {settings.map(([path, label]) => (
+          <Link key={path} to={path} activeProps={{ className: 'current' }}>{label}</Link>
+        ))}
+      </nav>
+      {children}
+    </div>
+  )
+}
 function Shell() {
   // Aqui o progresso chega em qualquer tela, com um ouvinte só.
   const working = useProjects().data?.filter((p) => !finished.includes(p.estado)).length ?? 0
+  const inSettings = useLocation({ select: (l) => settings.some(([path]) => path === l.pathname) })
   const [compact, setCompact] = useState(() => localStorage.getItem('chill.nav') === 'compact')
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 1119px)').matches)
   useEffect(() => {
@@ -112,9 +134,11 @@ function Shell() {
       </header>
       <nav id="navigation" className="studioRail" aria-label="Principal">
         {pages.map(([path, label, Icon], i) => (
+          <Fragment key={path}>
+          {path === '/cortes' && <small className="railGroup">Criar</small>}
           <Link
-            key={path}
             to={path}
+            className={path === '/contas' && inSettings ? 'current' : undefined}
             aria-label={path === '/' && working ? `${label}, ${working} em andamento` : label}
             title={label + ' (Alt+' + (i + 1) + ')'}
             aria-keyshortcuts={'Alt+' + (i + 1)}
@@ -125,6 +149,7 @@ function Shell() {
             <span>{label}</span>
             {path === '/' && working > 0 && <b aria-hidden="true">{working}</b>}
           </Link>
+          </Fragment>
         ))}
       </nav>
       <ScrollArea className="appScroll" type="auto">
@@ -143,9 +168,14 @@ function Shell() {
   )
 }
 const rootRoute = createRootRoute({ component: Shell })
-const routes = pages.map(([path, , , Component]) =>
-  createRoute({ getParentRoute: () => rootRoute, path, component: () => <Component /> }),
-)
+const routes = [
+  ...pages.filter(([path]) => path !== '/contas').map(([path, , , Component]) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component: () => <Component /> }),
+  ),
+  ...settings.map(([path, , Component]) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component: () => <SettingsPage><Component /></SettingsPage> }),
+  ),
+]
 const legacyPath = location.hash.slice(1)
 if (location.pathname === '/' && pages.some(([path]) => path === legacyPath)) {
   history.replaceState(history.state, '', legacyPath + location.search)

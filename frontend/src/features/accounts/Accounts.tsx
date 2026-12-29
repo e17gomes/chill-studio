@@ -111,10 +111,7 @@ export default function Accounts() {
   return (
     <div className="accounts space-y-6" inert={busy}>
       <div className="line flex-wrap">
-        <div>
-          <h1>Contas</h1>
-          <p>O Studio publica pelo Buffer, um serviço que liga suas redes em um lugar só.</p>
-        </div>
+        <p>O Studio publica pelo Buffer, um serviço que liga suas redes em um lugar só.</p>
         {s.connected && (
         <Button variant="secondary" asChild>
           <a
@@ -319,7 +316,7 @@ export default function Accounts() {
         </div>
       </div>
       )}
-      <details className="acceptedNets">
+      <details>
         <summary>Redes que o Studio publica</summary>
         <ul className="networks" aria-label="Redes aceitas">
           {TODAS.map((net) => (

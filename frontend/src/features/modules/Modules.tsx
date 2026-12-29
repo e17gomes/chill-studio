@@ -22,21 +22,18 @@ export default function Modules(){
    toast.success(m.name+' disponível.')
   }catch(e){error(e)}finally{setBusy('')}
  }
- return <div style={{maxWidth:820,margin:'0 auto'}}>
-  <h1>Ajustes</h1>
-  <h2>Recursos</h2>
+ return <div>
   <p className="mb-3">Instale só o que você usa.</p>
   {isError&&<p role="alert">Não foi possível verificar os módulos.</p>}
   {!!data?.length&&<div className="panel rows">{data.map(m=><article key={m.id} className="line flex-wrap">
    <div style={{flex:'1 1 260px'}}><h3>{m.name}</h3><p>{m.detail}</p><small>{m.source}</small></div>
-   {m.ready?<span style={{display:'flex',gap:8,color:'#b4e982'}}><Check size={18}/>Instalado</span>:
+   {m.ready?<span style={{display:'flex',gap:8,color:'#a9d0ff'}}><Check size={18}/>Instalado</span>:
     <Button variant="secondary" disabled={!!busy} onClick={()=>void install(m)}>{busy===m.id?<LoaderCircle className="animate-spin"/>:<Download/>}{busy===m.id?'Instalando…':'Instalar · '+m.size+' MB'}</Button>}
   </article>)}</div>}
   {data?.some(m=>!m.ready)&&<details className="mt-3"><summary>Instalar de outra pasta ou endereço</summary><label>Origem dos recursos
    <Input className="w-full mt-2" placeholder="Pasta dos pacotes ou endereço HTTPS" value={source} onChange={e=>setSource(e.target.value)}/>
    <small>Em branco, usa a pasta Modulos ao lado do instalador original. Use pacotes da mesma versão.</small>
   </label></details>}
-  <Storage/>
  </div>
 }
 
@@ -45,7 +42,7 @@ function size(n:number){
  const [value,unit]=n>=1e9?[n/1e9,'GB']:n>=1e6?[n/1e6,'MB']:[n/1e3,'KB']
  return value.toLocaleString('pt-BR',{maximumFractionDigits:1})+' '+unit
 }
-function Storage(){
+export function Storage(){
  const {data,refetch,isError,isFetching}=useQuery({queryKey:['armazenamento'],queryFn:()=>api<Usage>('/api/armazenamento')})
  const [marked,setMarked]=useState<string[]>([])
  const [preview,setPreview]=useState(false)
@@ -63,8 +60,7 @@ function Storage(){
    await refetch()
   }catch(e){error(e)}finally{setBusy(false)}
  }
- return <section className="mt-10" aria-busy={busy||isFetching}>
-  <h2>Espaço em disco</h2>
+ return <section aria-busy={busy||isFetching}>
   <p className="mb-3">Apague só arquivos temporários, que o app refaz se precisar. Seus vídeos, capas e legendas ficam.</p>
   {isError&&<p role="alert">Não foi possível calcular o armazenamento.</p>}
   {!data&&!isError&&<p role="status">Calculando…</p>}
@@ -77,8 +73,8 @@ function Storage(){
     <summary>Ver por projeto</summary>
     {data.projetos.map(p=><div key={p.id} className="line flex-wrap"><span style={{overflowWrap:'anywhere'}}>{p.nome}</span><small>{size(p.bytes)} · {p.emUso?'em uso':size(p.recuperavel)+' recuperáveis'}</small></div>)}
    </details>}
-   <fieldset className="panel mb-3" style={{padding:22}} disabled={busy||data.ocupado}>
-    <legend>O que limpar</legend>
+   <fieldset aria-label="O que limpar" className="panel mb-3" style={{padding:22}} disabled={busy||data.ocupado}>
+    <h3 className="mb-2">O que limpar</h3>
     {!data.itens.length&&<p>Nada para limpar.</p>}
     {data.itens.map(i=><label key={i.id} className="flex! items-center gap-2.5 py-1.5">
      <Checkbox checked={marked.includes(i.id)} onChange={e=>setMarked(m=>e.target.checked?[...m,i.id]:m.filter(x=>x!==i.id))}/>
