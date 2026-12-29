@@ -260,7 +260,10 @@ def enquadrar(data,w,h,caixas):
     n,m=96,54;px=material.ff(['ffmpeg','-vf',f'scale={n}:{m},format=gray','-frames:v',1,'-f','rawvideo','-'],data)
     # Detalhe por coluna: o assunto tem contorno, o fundo desfocado não.
     col=[sum(abs(px[y*n+x]-px[y*n+x-1])+(abs(px[y*n+x]-px[(y-1)*n+x]) if y else 0) for y in range(m)) for x in range(1,n)]
-    k=round(n*janela/w);somas=[sum(col[x:x+k]) for x in range(len(col)-k+1)];melhor=max(somas);x=somas.index(melhor)
+    k=round(n*janela/w);somas=[sum(col[x:x+k]) for x in range(len(col)-k+1)];melhor=max(somas);x=y=somas.index(melhor)
+    # Várias posições pegam o assunto inteiro: a do meio o deixa centralizado.
+    while y+1<len(somas) and somas[y+1]>=.97*melhor:y+=1
+    x=(x+y)//2
     return dict(modo='recorte' if melhor>.42*(sum(col) or 1) else 'inteiro',foco=round(x/(len(somas)-1),3))
 
 def guardar_imagem(p,rec,tela,nome,data):
@@ -357,6 +360,8 @@ def altura(tela,faixas,normal):
 
 def renderizar(p,filmes,rec,tela,ass,entradas,som,dur,out,state):
     """Planos [(imagem, movimento, quadros)] mais legenda e som viram `out`."""
+    # Vídeo curto precisa caber nos 100 MB do envio.
+    teto=min(9000,int(736000/dur)-160) if dur<=180 else 9000
     try:
         cmd=[['-i',nome,'-vf',f"{movimento(tipo,n,tela)},noise=alls={GRAO[rec['tratamento']]}:allf=t,vignette=PI/5{',fade=t=in:s=0:n=5:color=white' if tipo=='golpe' else ''},format=yuv420p",'-frames:v',n,'-an','-c:v','libx264','-preset','ultrafast','-crf',15,'-threads',1,f'part{k}.mp4'] for k,(nome,tipo,n) in enumerate(filmes)]
         with ThreadPoolExecutor(3) as grupo: # o zoom do FFmpeg usa um núcleo só
@@ -364,7 +369,7 @@ def renderizar(p,filmes,rec,tela,ass,entradas,som,dur,out,state):
         (p/'lista.txt').write_text('\n'.join(f'file part{k}.mp4' for k in range(len(cmd))))
         (p/'legenda.ass').write_text(ass,encoding='utf8')
         state(None,None)
-        rodar(p,['-f','concat','-safe',1,'-i','lista.txt',*entradas,'-filter_complex','[0:v]ass=legenda.ass[f];'+som,'-map','[f]','-map','[a]','-t',f'{dur:.3f}','-c:v','libx264','-preset','veryfast','-crf',20,'-maxrate','9M','-bufsize','18M','-threads',3,
+        rodar(p,['-f','concat','-safe',1,'-i','lista.txt',*entradas,'-filter_complex','[0:v]ass=legenda.ass[f];'+som,'-map','[f]','-map','[a]','-t',f'{dur:.3f}','-c:v','libx264','-preset','veryfast','-crf',20,'-maxrate',f'{teto}k','-bufsize',f'{2*teto}k','-threads',3,
             '-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-ac',2,'-movflags','+faststart','final.mp4'],espera=7200)
         out.parent.mkdir(parents=True,exist_ok=True)
         for vez in range(25):

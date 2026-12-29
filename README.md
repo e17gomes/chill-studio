@@ -146,7 +146,7 @@ Em **Canal dark**, escolha uma duração de 8, 10 ou 12 minutos. A tela passa pa
 5. **Cortes:** no vídeo pronto, o Studio sugere até 5 trechos de 65 a 90 segundos, sem frase cortada nem conteúdo repetido, e avisa quando faltam trechos bons. Mude o começo e o fim pelas frases. Cada corte é remontado em 1080 × 1920, com o recorte no assunto ou a imagem inteira sobre fundo desfocado. O recorte pode ser corrigido em cada cena.
 6. **Miniatura:** **Editar capa** abre em 16:9, mostra o tamanho reduzido e exporta em PNG ou JPG. A composição continua editável.
 
-Os intervalos reais dos capítulos aparecem no projeto e vão para a descrição. Um documentário de 12 minutos pode levar mais de meia hora para ficar pronto com a voz local. As cenas guardadas ocupam espaço em `projetos/<id>/cenas/`; excluir o projeto libera.
+Os intervalos reais dos capítulos aparecem no projeto e vão para a descrição. Um documentário de 12 minutos levou 45 minutos para ficar pronto com a voz local no PC de teste e ocupou 700 MB. As cenas guardadas ocupam espaço em `projetos/<id>/cenas/`; excluir o projeto libera.
 
 **Gastos:** cada projeto anota serviço, etapa, quantidade, resultado e custo, inclusive tentativas que falharam depois de cobradas. Chamada sem resposta conta como gasto. O limite por vídeo barra a chamada paga seguinte. Os valores vêm da tabela pública de cada serviço, não da sua fatura, e ficam em [gemini.py](backend/dark/gemini.py) e [material.py](backend/dark/material.py).
 

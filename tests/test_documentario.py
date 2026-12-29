@@ -114,6 +114,12 @@ class Trechos(unittest.TestCase):
         self.assertGreater(montagem.enquadrar(b'',1920,1080,[[1500,200,200,200]])['foco'],.9)
         self.assertEqual(montagem.enquadrar(b'',1920,1080,[[100,200,200,200],[1500,200,200,200]])['modo'],'inteiro')
 
+    @FFMPEG
+    def test_sem_rosto_centraliza_o_que_tem_detalhe(self):
+        img=subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=black:s=1920x1080','-vf','drawbox=x=1300:y=300:w=200:h=500:c=white:t=fill','-frames:v','1','-f','mjpeg','-'],capture_output=True,check=True).stdout
+        x=montagem.enquadrar(img,1920,1080,None);centro=x['foco']*(1920-607.5)+607.5/2
+        self.assertEqual(x['modo'],'recorte');self.assertAlmostEqual(centro,1400,delta=60)
+
 class Projeto(unittest.TestCase):
     """Projeto deitado já narrado, com imagens e vídeo de verdade e cenas de 5 s."""
     def setUp(self):
