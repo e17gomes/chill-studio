@@ -10,7 +10,7 @@ Mantenha a pasta inteira. O catálogo studio.sqlite3 indexa os documentos de con
 
 ## Instalação básica
 
-No Windows 10/11 x64 com WebView2 e Visual C++ Redistributable x64, extraia a pasta Basico e execute Instalar.cmd. Mantenha Studio.zip, instalar.ps1 e Instalar.cmd juntos. A instalação usa o perfil do usuário e preserva instalações existentes. No computador de desenvolvimento, use o atalho atual sem reinstalar.
+No Windows 10/11 x64 com WebView2 e Visual C++ Redistributable x64, extraia ChillStudio-Windows.zip e execute Instalar.cmd. Mantenha Studio.zip, instalar.ps1 e Instalar.cmd juntos. A instalação usa o perfil do usuário e preserva instalações existentes. No computador de desenvolvimento, use o atalho atual sem reinstalar.
 
 Contas, agenda, biblioteca e planejamento usam o Python incluído. Depois de 90 a 105 segundos sem atividade o Studio pode encerrar o Python e reabri-lo automaticamente no próximo acesso. Trabalhos e transferências pendentes mantêm o motor ativo.
 
@@ -18,7 +18,7 @@ Contas, agenda, biblioteca e planejamento usam o Python incluído. Depois de 90 
 
 Em Ajustes, instale apenas o necessário. FFmpeg e FFprobe disponíveis no PATH são reutilizados. Cortes inclui o modelo de transcrição. Animação inclui Godot, Rhubarb e vozes. Ambos requerem as ferramentas de vídeo.
 
-Por padrão o Studio procura a pasta Modulos ao lado da pasta Basico original. Também é possível indicar uma pasta com os ZIP ou a URL HTTPS de uma pasta que sirva os mesmos pacotes. Os arquivos video.zip, cortes.zip e animacao.zip são validados pelo SHA-256 da distribuição. Nenhum endereço vem pré-configurado. A instalação não inclui projetos, contas pessoais nem credenciais.
+O Studio usa a pasta Modulos ao lado da pasta Basico original ou, sem ela, baixa os pacotes da release da mesma versão no GitHub. Também é possível indicar uma pasta com os ZIP ou a URL HTTPS de uma pasta que sirva os mesmos pacotes. Os arquivos video.zip, cortes.zip e animacao.zip são validados pelo SHA-256 da distribuição. A instalação não inclui projetos, contas pessoais nem credenciais.
 
 ## Arquivos de trabalho e limpeza
 
