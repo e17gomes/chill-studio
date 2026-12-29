@@ -143,6 +143,7 @@ with sync_playwright() as pw:
 
     # Várias contas do Buffer: adicionar, trocar a chave de uma e remover outra.
     modal.get_by_role('button', name='Cancelar').click()
+    page.get_by_role('link', name='Ajustes').click()
     page.get_by_role('link', name='Contas').click()
     donos = page.get_by_role('list', name='Contas do Buffer').get_by_role('listitem')
     expect(donos).to_have_count(2)
@@ -204,7 +205,15 @@ with sync_playwright() as pw:
     page.get_by_text('Lixeira vazia').wait_for()
     assert page.evaluate("calls.filter(c=>c.route.startsWith('/apagar/')).map(c=>[c.route,c.body.confirmar])") == [['/apagar/t-c', 't-c']]
     page.get_by_role('link', name='Publicar').click()
-    page.get_by_label('Selecionar todos').check()
+    # Um vídeo por vez aberto: fechar não desmonta o que está sendo editado.
+    video = page.locator('.agenda .abrir')
+    page.locator('article.tiktok textarea').fill('Meu texto')
+    video.click()
+    expect(page.locator('article.tiktok')).to_be_hidden()
+    video.click()
+    expect(page.locator('article.tiktok textarea')).to_have_value('Meu texto')
+    page.get_by_label('Selecionar vídeo').check()
+    expect(page.get_by_text('2 de 2 selecionados')).to_be_visible()
     page.get_by_role('button', name='Excluir selecionados').click()
     expect(modal).to_contain_text('2 rascunhos')
     modal.get_by_role('button', name='Mover para a lixeira').click()

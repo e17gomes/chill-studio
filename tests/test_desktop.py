@@ -35,7 +35,7 @@ def test():
             response=conn.getresponse()
             return response.status,response.read()
         assert fetch('/','untrusted.invalid')[0]==403
-        for route in ['/','/agenda','/criacoes','/contas','/lixeira']:
+        for route in ['/','/agenda','/criacoes','/dark','/contas','/lixeira']:
             status,body=fetch(route)
             assert status==200 and b'<title>Chill Studio</title>' in body
         assert fetch('/test-work')[0]==200
@@ -43,7 +43,7 @@ def test():
         assert proc.wait(timeout=15)==0
         assert proc.stdout.read().strip()==b'complete'
         conn.close()
-        print('OK: five routes, Host guard, queued work and clean EOF shutdown')
+        print('OK: six routes, Host guard, queued work and clean EOF shutdown')
     finally:
         if proc.poll() is None:proc.terminate()
 
