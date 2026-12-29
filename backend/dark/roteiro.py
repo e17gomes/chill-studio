@@ -2,6 +2,9 @@
 import json, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from backend.dark import receitas
 
+CURTOS=(30,45,60,90)
+LONGOS=(480,600,720) # documentário: 8, 10 e 12 minutos
+
 AGENTE='desktop-video-tool/0.2' # genérico: nada sobre a pessoa ou o canal
 PALAVRAS=2.45 # por segundo, na narração em português
 
@@ -125,6 +128,44 @@ Releia antes de responder: a cena 1 faria alguém parar o dedo? Alguma cena pode
 Responda só JSON, com {max(6,round(segundos/6))} a {round(segundos/4)} cenas{' por parte' if partes>1 else ''}:
 {'{"partes":[' if partes>1 else ''}{{"titulo":"até 70 letras, sem caixa alta","chamada":"2 a 6 palavras","ganchos":["...","...","..."],"descricao":"2 frases que não entregam o final","hashtags":["#Assim"],"cenas":[{{"fala":"1 ou 2 frases","virada":false,"tipo":"real","busca":"...","imagem":"..."}}],"cta":"","conferir":["afirmação que merece ser checada antes de publicar"]}}{', ... ]}' if partes>1 else ''}"""
 
+def pedido_documentario(rec,tema,segundos,estrutura,fontes,feitos,cta='auto'):
+    base='\n\n'.join(f'FONTE: {t} ({u})\n{x}' for t,u,x in fontes)
+    verdade=('Use somente os fatos abaixo. O que não estiver neles não entra. Se uma informação for discutida, diga isso na fala.\n\n'+base) if rec['fatos'] else 'É ficção original. Não use personagem, lugar ou enredo de obra conhecida.'
+    n=round(segundos*PALAVRAS);caps=round(segundos/80);por=round(n/caps)
+    return f"""Você é roteirista de documentários narrados em português do Brasil, sem apresentador, para o YouTube em tela deitada.
+Canal: {rec['nome']}. Público: {rec['publico']} Tom: {rec['tom']}
+Cuidado: {rec['cuidado']}
+
+Escreva um documentário de {segundos//60} minutos sobre: {tema}
+Tamanho: {n} palavras faladas no total, em {caps} capítulos de {round(por*.93)} a {round(por*1.07)} palavras cada. Conte as palavras: roteiro curto demais não serve.
+Linha geral: {estrutura}
+
+Cada capítulo precisa funcionar sozinho, porque vira um vídeo curto separado:
+- ABERTURA, a primeira cena: uma coisa concreta e estranha que se entende sem ter visto o resto. Nunca "como vimos", "voltando" ou pronome sem dono.
+- DESENVOLVIMENTO: a dúvida cresce, cada cena traz uma informação nova. Uma cena com "virada": true.
+- CONCLUSÃO, a última cena: responde a abertura deste capítulo com frase completa. A vontade de seguir vem do assunto, não de frase cortada.
+O capítulo 1 abre com o momento mais forte da história. O último responde a pergunta central. Nenhum repete informação de outro.
+
+"chamada": 2 a 6 palavras na tela no começo. "cta": {'fala final com até 16 palavras. '+CTAS[cta] if CTAS[cta] else 'deixe vazio.'} Nunca peça curtida, voto ou compartilhamento.
+
+Fala: português brasileiro falado, frases curtas de tamanhos variados, verbo no lugar de adjetivo, no máximo 26 palavras por cena. Números e siglas do jeito que se fala.
+Proibido: "você não vai acreditar", "prepare-se", "fica até o final", "mergulhe", "no mundo de hoje".
+Títulos recentes do canal, para não repetir: {json.dumps(feitos[-15:],ensure_ascii=False)}
+
+Imagens: cada cena mostra o que a fala diz e nenhuma repete a composição da anterior.
+- "tipo":"real" para pessoa, lugar, obra, animal, objeto ou documento que existe; "gerada" para reconstituição, atmosfera ou ideia.
+- "busca": 3 nomes exatos, em inglês, de artigos da Wikipédia com foto do que a cena mostra, separados por |. Não repita artigos entre as cenas.
+- "imagem": descrição em inglês do quadro deitado: o que aparece, onde, enquadramento e luz. Quem ou o que se repete entra sempre com o mesmo nome. Sem texto e sem rosto de pessoa real.
+- "grafico": null na maioria. De 2 a 5 cenas do documentário explicam um processo ou comparam números com um destes, e a fala cita os itens na mesma ordem, com as mesmas palavras:
+  {{"tipo":"etapas","titulo":"até 40 letras","itens":[{{"texto":"até 30 letras"}}]}} com 2 a 5 itens
+  {{"tipo":"barras","titulo":"até 40 letras","unidade":"km","itens":[{{"texto":"até 30 letras","valor":12.5}}]}} com 2 a 5 itens{' e valores que estão nos fatos' if rec['fatos'] else ''}
+- "fichas": até 6 personagens ou lugares que voltam em imagens geradas, com "nome" igual ao usado em "imagem" e "descricao" fixa em inglês: idade, roupa, cores, material.
+
+{verdade}
+
+Responda só JSON:
+{{"titulo":"até 70 letras, sem caixa alta","chamada":"...","descricao":"2 ou 3 frases que não entregam o final","hashtags":["#Assim"],"fichas":[{{"nome":"...","descricao":"..."}}],"capitulos":[{{"titulo":"até 45 letras","cenas":[{{"fala":"...","virada":false,"tipo":"real","busca":"...","imagem":"...","grafico":null}}]}}],"cta":"","conferir":["afirmação que merece ser checada"]}}"""
+
 def pedido_receita(descricao):
     modelo=receitas.PRONTAS[0]
     return f"""Crie a receita de um canal brasileiro de vídeos narrados, sem apresentador, a partir desta ideia:
@@ -146,23 +187,54 @@ def json_de(texto):
     if not isinstance(x,dict):raise ValueError('A resposta não veio em JSON. Peça de novo ou cole a resposta inteira.')
     return x
 
-def ler(x):
-    """Roteiro conferido. Serve para a IA, para a resposta colada e para o que a pessoa editou."""
-    if not isinstance(x,dict):raise ValueError('O roteiro não está no formato esperado.')
+def ler_visual(x):
+    """Estilo e fichas do projeto."""
+    x=x if isinstance(x,dict) else {}
     linha=lambda v,n:re.sub(r'\s+',' ',v).strip()[:n] if isinstance(v,str) else ''
-    cenas=[]
+    fichas=[dict(nome=linha(f.get('nome'),60),descricao=linha(f.get('descricao'),400)) for f in x.get('fichas') or [] if isinstance(f,dict)] if isinstance(x.get('fichas'),list) else []
+    return dict(estilo=linha(x.get('estilo'),500),fichas=[f for f in fichas if f['nome'] and f['descricao']][:6])
+
+def ler(x,exigir=False):
+    """Roteiro conferido. Serve para a IA, para a resposta colada e para o que a pessoa editou.
+    `exigir` recusa capítulo sem abertura, desenvolvimento e conclusão: a IA pode errar isso e a pessoa corrige na tela."""
+    from backend.dark import graficos
+    if not isinstance(x,dict):raise ValueError('O roteiro não está no formato esperado.')
+    caps=x.get('capitulos') if isinstance(x.get('capitulos'),list) else []
+    if caps and all(isinstance(c,dict) for c in caps):
+        # A IA responde com as cenas dentro do capítulo; a tela devolve a lista corrida.
+        x=dict(x,capitulos=[c.get('titulo') for c in caps],cenas=[dict(s,capitulo=k) for k,c in enumerate(caps) for s in (c.get('cenas') if isinstance(c.get('cenas'),list) else []) if isinstance(s,dict)])
+        caps=x['capitulos']
+    linha=lambda v,n:re.sub(r'\s+',' ',v).strip()[:n] if isinstance(v,str) else ''
+    cenas=[];perdidos=[]
     for c in x.get('cenas') if isinstance(x.get('cenas'),list) else []:
         fala=linha(c.get('fala'),500) if isinstance(c,dict) else ''
-        if re.search(r'\w',fala):cenas.append(dict(fala=fala,tipo='real' if c.get('tipo')=='real' else 'gerada',busca=linha(c.get('busca'),160),imagem=linha(c.get('imagem'),700),virada=c.get('virada') is True))
-    if not 3<=len(cenas)<=60:raise ValueError('O roteiro precisa ter de 3 a 60 cenas com fala.')
+        if not re.search(r'\w',fala):continue
+        cena=dict(fala=fala,tipo='real' if c.get('tipo')=='real' else 'gerada',busca=linha(c.get('busca'),160),imagem=linha(c.get('imagem'),700),virada=c.get('virada') is True)
+        if c.get('grafico'):
+            if g:=graficos.ler(c['grafico']):cena['grafico']=g
+            else:perdidos.append(cena)
+        if caps:
+            k=c.get('capitulo')
+            if type(k) is not int or not 0<=k<len(caps):raise ValueError('Há uma cena fora dos capítulos do roteiro.')
+            cena['capitulo']=k
+        cenas.append(cena)
+    maximo=220 if caps else 60
+    if not 3<=len(cenas)<=maximo:raise ValueError(f'O roteiro precisa ter de 3 a {maximo} cenas com fala.')
+    if caps:
+        cenas.sort(key=lambda c:c['capitulo'])
+        usados=sorted({c['capitulo'] for c in cenas});caps=[linha(caps[k],80) or f'Capítulo {n}' for n,k in enumerate(usados,1)]
+        for c in cenas:c['capitulo']=usados.index(c['capitulo'])
+        curto=next((t for k,t in enumerate(caps) if sum(c['capitulo']==k for c in cenas)<3),None)
+        if exigir and curto:raise ValueError(f'O capítulo “{curto}” precisa de abertura, desenvolvimento e conclusão: ao menos 3 cenas.')
+    aviso=[f"O gráfico da cena {next(n for n,c in enumerate(cenas,1) if c is p)} veio incompleto e foi retirado." for p in perdidos]
     titulo=linha(x.get('titulo'),100)
     if not titulo:raise ValueError('Falta o título do vídeo.')
     lista=lambda k,n,q:[linha(v,n) for v in x.get(k) if linha(v,n)][:q] if isinstance(x.get(k),list) else []
-    return dict(titulo=titulo,chamada=linha(x.get('chamada'),60),ganchos=lista('ganchos',200,5),cta=linha(x.get('cta'),200),descricao=linha(x.get('descricao'),600),cenas=cenas,conferir=lista('conferir',300,8),
+    return dict(titulo=titulo,chamada=linha(x.get('chamada'),60),ganchos=lista('ganchos',200,5),cta=linha(x.get('cta'),200),descricao=linha(x.get('descricao'),600),cenas=cenas,capitulos=caps,fichas=ler_visual(x)['fichas'],conferir=[*aviso,*lista('conferir',300,8)][:12],
         hashtags=['#'+re.sub(r'\W','',h) for h in lista('hashtags',40,8) if re.sub(r'\W','',h)])
 
-def ler_partes(x):
+def ler_partes(x,exigir=False):
     """Um vídeo ou uma série de até 3 partes."""
     partes=x.get('partes') if isinstance(x,dict) and 'partes' in x else [x]
     if not isinstance(partes,list) or not 1<=len(partes)<=3:raise ValueError('A série precisa ter de 1 a 3 partes.')
-    return [ler(p) for p in partes]
+    return [ler(p,exigir) for p in partes]

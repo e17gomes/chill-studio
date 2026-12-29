@@ -1,7 +1,7 @@
 """Imagens de cada vídeo: acervo aberto e geração por IA. Nada fica embutido no programa."""
 import json, math, re, subprocess, time, urllib.error, urllib.parse
 from backend.criacoes import ia
-from backend.dark import gemini
+from backend.dark import custos, gemini
 from backend.dark.roteiro import baixar, consulta, termos
 
 FAL='https://queue.fal.run/fal-ai/z-image/turbo'
@@ -72,11 +72,13 @@ class Acervo:
     """Fotos reais de um vídeo: a do artigo de cada cena e as dos artigos do tema. Cinco consultas atendem o vídeo inteiro."""
     def __init__(self,fontes,buscas):
         self.usadas=set();self.artigo={};self.tema=[];self.fotos={}
-        buscas=list(dict.fromkeys(n for b in buscas for n in nomes_de(b)))[:44]
+        buscas=list(dict.fromkeys(n for b in buscas for n in nomes_de(b)))[:264];resto=buscas[44:];buscas=buscas[:44]
         temas=[(m[1],t) for t,u in fontes if (m:=re.match(r'https://(pt|en)\.wikipedia\.org/',u))]
         try:
             en=paginas('en',[*buscas,*(t for l,t in temas if l=='en' and t not in buscas)])
             self.artigo={b:en[b] for b in buscas if b in en}
+            # A Wikipédia aceita 50 títulos por consulta; o documentário tem mais.
+            for n in range(0,len(resto),44):self.artigo.update(paginas('en',resto[n:n+44]))
             grupos=[en[t][1] for l,t in temas if l=='en' and t in en]
             for l,t in temas:
                 if l=='pt':grupos+=[x[1] for x in paginas('pt',[t]).values()]
@@ -109,33 +111,51 @@ class Acervo:
                     if e.code!=429:raise
                     time.sleep(5);data=baixar(x['arquivo'],25_000_000,40)
                 tamanho(data)
-                return data,{k:x[k] for k in ('titulo','autor','pagina','licenca','exige')}
+                return data,{k:x[k] for k in ('id','titulo','autor','pagina','licenca','exige')}
             except (OSError,ValueError,subprocess.SubprocessError):
                 falhas+=1
                 if falhas>3:return None
 
-def gerar(base,rec,cena,semente):
-    texto=f"{cena['imagem'] or cena['busca'] or cena['fala']}. Style: {rec['imagem']}. Vertical 9:16 frame. No text, no letters, no watermark, no logo."
-    key=ia.chave(base)
+def pedido(rec,cena,visual,largo):
+    """Descrição para a IA. Quem aparece na cena leva a mesma ficha em todas, e é isso que mantém a aparência."""
+    texto=cena['imagem'] or cena['busca'] or cena['fala'];dito=termos(texto+' '+cena['fala'])
+    fichas=[f"{x['nome']}: {x['descricao']}" for x in visual.get('fichas',[]) if termos(x['nome'])&dito]
+    igual=f" Keep these exactly as described, identical in every picture: {'; '.join(fichas)}." if fichas else ''
+    return f"{texto}.{igual} Style: {visual.get('estilo') or rec['imagem']}. {'Horizontal 16:9' if largo else 'Vertical 9:16'} frame. No text, no letters, no watermark, no logo."
+
+def gerar(base,rec,cena,semente,visual=None,largo=False,p=None):
+    """`visual`: estilo e fichas do projeto. `p`: pasta do projeto, com as referências e o livro de gastos."""
+    texto=pedido(rec,cena,visual or {},largo)
+    fotos=[f.read_bytes() for f in sorted(p.glob('referencia*.jpg'))] if p else []
+    key=ia.chave(base);google=gemini.chave(base)
+    if fotos and google:
+        # Só o Gemini aceita imagem de referência aqui.
+        texto='Follow the attached reference pictures for the look of characters, places and style. '+texto;key=''
+    with custos.pagar(p,'fal · z-image' if key else gemini.IMAGEM,'imagem',PRECO_FAL if key else gemini.PRECO_IMAGEM) as conta:
+        return pintar(key,google,texto,semente,fotos,largo,conta)
+
+def pintar(key,google,texto,semente,fotos,largo,conta):
     if key:
-        r=ia.chamar(FAL,key,dict(prompt=texto,image_size=dict(width=1080,height=1920),output_format='jpeg',seed=semente))
+        r=ia.chamar(FAL,key,dict(prompt=texto,image_size=dict(width=1920,height=1080) if largo else dict(width=1080,height=1920),output_format='jpeg',seed=semente))
+        conta.aceito=True
         fim=time.monotonic()+120
         while (s:=ia.chamar(r['status_url'],key)).get('status')!='COMPLETED':
             if time.monotonic()>fim:raise ia.Recusa('A IA demorou demais para desenhar. Tente de novo.')
             time.sleep(1)
         if s.get('error'):raise ia.Recusa('A IA recusou a descrição de uma cena. Mude a descrição da imagem.')
         data=baixar(ia.chamar(r['response_url'],key)['images'][0]['url'],30_000_000,60)
-    else:data=gemini.desenhar(gemini.chave(base),texto)
+    else:data=gemini.desenhar(google,texto,'16:9' if largo else '9:16',fotos)
     tamanho(data)
     # Os filtros de segurança devolvem quadro preto no lugar do erro.
     if luz(data)[1]<30:raise ia.Recusa('A IA recusou a descrição de uma cena. Mude a descrição da imagem.')
     return data
 
-def preco(base):
+def preco(base,referencias=False):
     """Dólar por imagem gerada, ou None se nenhuma chave permitir."""
+    if referencias and gemini.chave(base):return gemini.PRECO_IMAGEM
     return PRECO_FAL if ia.arquivo(base).exists() else gemini.PRECO_IMAGEM if gemini.chave(base) else None
 
-def achar(base,rec,cena,modo,acervo,semente,quantas):
+def achar(base,rec,cena,modo,acervo,semente,quantas,**k):
     """[(imagem, crédito, gerada)] da cena, uma por plano quando há foto. `modo`: aberto, misto ou ia."""
     def foto():
         x=acervo.foto(cena['busca'])
@@ -146,24 +166,24 @@ def achar(base,rec,cena,modo,acervo,semente,quantas):
     if modo!='ia':ordem+=['foto']*(quantas-len(ordem))
     for f in ordem:
         try:
-            if x:=foto() if f=='foto' else (gerar(base,rec,cena,semente),None,True):out.append(x)
+            if x:=foto() if f=='foto' else (gerar(base,rec,cena,semente,**k),None,True):out.append(x)
             elif f=='foto':break
         except Exception as e:falha=e
     if not out and modo=='misto' and 'arte' not in ordem:
-        try:out=[(gerar(base,rec,cena,semente),None,True)]
+        try:out=[(gerar(base,rec,cena,semente,**k),None,True)]
         except Exception as e:falha=e
     if not out and modo=='ia' and falha:raise falha
     return out
 
 def quadro(data,out,w,h,cor):
-    """Quadro vertical: imagem em pé enche a tela; foto deitada fica quase inteira sobre ela mesma desfocada."""
+    """Quadro da cena: imagem no formato da tela a enche; a outra fica quase inteira sobre ela mesma desfocada."""
     a,b=tamanho(data);claro=luz(data)[0]
     # Papel e céu estourados cegam no meio de um vídeo escuro: baixa até a luz das outras cenas.
     baixa=f",eq=gamma={max(.5,math.log(claro/255)/math.log(105/255)):.2f},colorlevels=romax={(k:=.8 if claro>165 else 1)}:gomax={k}:bomax={k}" if 105<claro<254 else ''
     baixa+=','+cor
     cobre=lambda w,h:f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:(iw-ow)/2:(ih-oh)*.4'
     # Aproxima a foto para não virar uma faixa fina, sem cortar mais de metade da largura.
-    e=max(w/a,min(w/a*1.9,h*.8/b));fw,fh=round(a*e/2)*2,round(b*e/2)*2
-    vf=cobre(w,h)+',setsar=1'+baixa if b>=a*1.25 else (f'split[x][y];[x]{cobre(w//8//2*2,h//8//2*2)},gblur=14,colorlevels=romax=.55:gomax=.55:bomax=.55,scale={w}:{h}:flags=bicubic,setsar=1[f];'
-        f'[y]scale={fw}:{fh}:flags=lanczos,crop=min(iw\\,{w}):ih,setsar=1[p];[f][p]overlay=0:{round(h*.42-fh/2)}{baixa}')
+    e=h/b if w>h else max(w/a,min(w/a*1.9,h*.8/b));fw,fh=round(a*e/2)*2,round(b*e/2)*2
+    vf=cobre(w,h)+',setsar=1'+baixa if (a>=b*1.3 if w>h else b>=a*1.25) else (f'split[x][y];[x]{cobre(w//8//2*2,h//8//2*2)},gblur=14,colorlevels=romax=.55:gomax=.55:bomax=.55,scale={w}:{h}:flags=bicubic,setsar=1[f];'
+        f'[y]scale={fw}:{fh}:flags=lanczos,crop=min(iw\\,{w}):ih,setsar=1[p];[f][p]overlay=(W-w)/2:{0 if w>h else round(h*.42-fh/2)}{baixa}')
     ff(['ffmpeg','-filter_complex',vf,'-frames:v',1,'-q:v',2,'-y',out],data)
