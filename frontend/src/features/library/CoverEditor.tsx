@@ -22,6 +22,7 @@ type Data = {
   capa: Cover | null
   nicho: Niche
   duracao: number
+  larga: boolean
   sugestoes: number[]
   predefinicoes: Partial<Record<Niche, Style>>
 }
@@ -175,12 +176,18 @@ function Form({
     <div className="editorBody">
       <div className="editorFields">
         {preview ? (
-          <div className="coverPreview">
+          <div className="coverPreview" data-wide={data.larga}>
             <MediaImage src={'/midia/capas/' + src + '/previa'} version={preview.versao} alt={'Prévia da capa: ' + cover.titulo} />
             <div className="safeArea" aria-hidden="true" />
           </div>
         ) : (
           <p>Atualize a prévia para ver a capa e a área de segurança (tracejado).</p>
+        )}
+        {preview && data.larga && (
+          <div>
+            <small>Tamanho da lista do YouTube no celular</small>
+            <MediaImage className="w-[168px] rounded" src={'/midia/capas/' + src + '/previa'} version={preview.versao} alt="Miniatura em tamanho reduzido" />
+          </div>
         )}
         {preview && (
           <div role="status">

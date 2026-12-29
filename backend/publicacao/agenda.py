@@ -6,7 +6,7 @@ from flask import request, abort, send_file
 import win32crypt
 from backend.biblioteca.catalog import Catalog
 from backend.criacoes import palco, rapido
-from backend.publicacao import publicar
+from backend.publicacao import acompanhar, publicar
 from motor.roles import parts
 
 tz=timezone(timedelta(hours=-3))
@@ -91,7 +91,7 @@ def install(app,base,pool,clip):
         with lock:
             s,lista=settings(),contas()
             return dict(channels=[dict(c,conta=dona(c,lista)) for c in s['channels']],map=s['map'],
-                contas=[dict(id=a['id'],nome=a['nome']) for a in lista],connected=bool(lista),items=[dict(load(p),id=p.stem) for p in sorted(queue.glob('*.json'))])
+                contas=[dict(id=a['id'],nome=a['nome']) for a in lista],connected=bool(lista),items=[acompanhar.completar(base,dict(load(p),id=p.stem)) for p in sorted(queue.glob('*.json'))])
     @app.get('/previa/<id>')
     def preview(id):return send_file(media(load(draft(id))),conditional=True)
     @app.post('/conectar')
@@ -165,15 +165,16 @@ def install(app,base,pool,clip):
         with lock:
             path=draft(id)
             j=load(path)
-            if j.get('status') in ('Agendado','Conferir','Enviando') or j.get('aprovado'):return {'error':'Item já enviado ou reservado.'},409
+            if j.get('status') in ('Agendado','Conferir','Enviando','Publicado') or j.get('aprovado'):return {'error':'Item já enviado ou reservado.'},409
             n=data['nicho']
-            if n not in niches or j['rede'] not in nets or not 0<len(data['titulo'].strip())<=100 or len(data['texto'])>2000:abort(400)
+            if n not in niches or j['rede'] not in nets or not 0<len(data['titulo'].strip())<=100 or len(data['texto'])>5000:abort(400)
             j.update(nicho=n,titulo=data['titulo'],texto=data['texto'],ia=bool(data['ia']),infantil=n=='animacoes' or bool(data['infantil']),quando=data['quando'])
             j['status']='Rascunho'
             if 'tagsAuto' in data:
                 j.update(tagsAuto=bool(data['tagsAuto']),tagsGeridas=data.get('tagsGeridas',[]))
             save(path,j)
             if data.get('enviar') is not True:return {'ok':True}
+            if j.get('formato')=='longo':return {'error':acompanhar.SEM_LONGO},400
             over=publicar.excess(j)
             if over:return {'error':f'O texto passa {over} caracteres do limite desta rede.'},400
             s=settings()
@@ -194,7 +195,7 @@ def install(app,base,pool,clip):
                 try: db.execute("insert into posts values(?,?,'conferir')",key)
                 except sqlite3.IntegrityError:return {'error':'Vídeo já enviado ou pendente de conferência nessa conta.'},409
                 db.commit()
-            j.update(status='Enviando',destino=c['name'],utc=dt.astimezone(timezone.utc).isoformat().replace('+00:00','Z'))
+            j.update(status='Enviando',destino=c['name'],canal=channel,utc=dt.astimezone(timezone.utc).isoformat().replace('+00:00','Z'))
             save(path,j)
         attempted=False
         refusal=''
@@ -208,6 +209,7 @@ def install(app,base,pool,clip):
                 refusal=result['message']
                 raise ValueError()
             j['bufferId']=result['post']['id']
+            if result['post'].get('dueAt'):j['confirmado']=result['post']['dueAt']
             j['status']='Agendado'
         except Exception:
             j['status']='Conferir' if attempted else 'Falha'
@@ -220,4 +222,4 @@ def install(app,base,pool,clip):
         if refusal:return {'error':'O Buffer recusou: '+refusal},400
         if j['status']=='Falha':return {'error':'Falha no envio. Verifique mídia, dados da postagem e limites do Buffer.'},400
         return {'ok':True}
-
+    acompanhar.install(app,base,store,lock,draft,media,lambda c:token(c),gql,settings)

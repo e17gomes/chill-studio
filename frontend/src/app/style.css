@@ -364,6 +364,12 @@ p {
   aspect-ratio: 9/16;
   background: #0e0e0e;
 }
+.clip[data-wide='true'] {
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+}
+.clip[data-wide='true'] video {
+  aspect-ratio: 16/9;
+}
 .blank {
   display: grid;
   justify-items: center;

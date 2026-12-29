@@ -1,4 +1,4 @@
-"""Roda no ambiente Python do Clipsmith: `render <pasta>` refaz um corte; `rostos <imagem>` detecta rostos."""
+"""Roda no ambiente Python do Clipsmith: `render <pasta>` refaz um corte; `rostos <imagens>` detecta rostos, uma linha por imagem."""
 import json
 import shutil
 import subprocess
@@ -38,12 +38,15 @@ def faces(image):
         boxes=cascade.detectMultiScale(cv2.cvtColor(small,cv2.COLOR_BGR2GRAY),1.15,6,minSize=(50,50))
     print(json.dumps([[float(v)/scale for v in b] for b in boxes]))
 
+def every(images):
+    for image in images:faces(image)
+
 def main(args):
     if not clipper_cli.in_venv():
         python=setup_env.venv_python()
         if not python.exists():sys.exit('O motor de cortes não está instalado. Abra Ajustes.')
         return subprocess.call([str(python),__file__,*args])
-    {'render':render,'rostos':faces}[args[0]](Path(args[1]))
+    {'render':lambda x:render(x[0]),'rostos':every}[args[0]]([Path(x) for x in args[1:]])
     return 0
 
 if __name__=='__main__':sys.exit(main(sys.argv[1:]))

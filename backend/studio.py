@@ -11,6 +11,7 @@ from backend.cortes import capas, editor_legendas, revisao
 from backend.cortes.ajustes import options
 from backend.cortes.legendas_post import copy_for, shorten
 from backend.criacoes import diretor
+from backend.dark import rotas as dark
 from backend.publicacao import agenda, publicar
 
 store=Catalog(base)
@@ -134,10 +135,11 @@ def listing():
     out=[]
     for p in sorted(jobs.iterdir(),key=lambda d:d.stat().st_ctime,reverse=True):
         if not (p/'estado').exists(): continue
-        out.append(dict(id=p.name,nome=(p/'nome').read_text(encoding='utf8'),estado=(p/'estado').read_text(encoding='utf8'),msg=last_line(p/'log'),clips=[x.name for x in sorted((p/'saida/clips').glob('*.mp4'))]))
+        out.append(dict(id=p.name,nome=(p/'nome').read_text(encoding='utf8'),estado=(p/'estado').read_text(encoding='utf8'),msg=last_line(p/'log'),clips=[x.name for x in sorted((p/'saida/clips').glob('*.mp4'),key=lambda x:(x.name!='video.mp4',x.name))]))
         item=out[-1]
         item['bytes']=sum((p/'saida/clips'/name).stat().st_size for name in item['clips'])
         item['tipo']='criacao' if (p/'roteiro.json').is_file() else 'corte'
+        item['dark']=(p/'dark.json').is_file()
         if item['estado']=='Pronto':
             item['sugestoes']={name:copy_for(p/'saida/clips'/name) for name in item['clips']}
     return store.projects(out)
@@ -151,6 +153,11 @@ def clip(i,name):
 @app.get('/video/<i>/<name>')
 def video(i,name): return send_file(clip(i,name),conditional=True)
 
+def longo(p):
+    """Vídeo que o YouTube não trata como Short: passa de 3 minutos ou é documentário deitado."""
+    try:return capas.duration(p)>180 or (p.parents[2]/'dark.json').is_file() and capas.screen(p)==capas.LARGA
+    except (OSError,subprocess.SubprocessError,ValueError,IndexError):return False
+
 @app.post('/fila/<i>/<name>')
 @serialized
 def queue(i,name):
@@ -163,18 +170,23 @@ def queue(i,name):
     n=meta.get('nicho','chill')
     config=base/'canais.json'
     linked=store.load(config)['map'] if config.exists() else {}
+    cortes=jobs/i/'cortes.json'
+    pai=(store.load(cortes) if cortes.is_file() else {}).get(name)
+    inteiro=longo(p)
     for net,limit in publicar.redes.items():
+        if inteiro and net!='youtube':continue # as outras redes recebem os cortes
         # As demais redes só geram rascunho quando há um canal escolhido para o nicho.
         if net not in ('youtube','tiktok') and not linked.get(n+'-'+net):continue
         path=dest.with_name(key+'-'+net+'.json')
         if not path.exists():
             copy=copy_for(p)
             if limit<=300:copy=dict(copy,texto=shorten(copy['texto'],100)) # sobra para título e hashtags
-            store.save(path,dict(nicho=n,rede=net,arquivo=dest.name,**copy,quando='',ia=bool(meta),infantil=n=='animacoes',aprovado=False))
+            store.save(path,dict(nicho=n,rede=net,arquivo=dest.name,**copy,quando='',ia=bool(meta),infantil=n=='animacoes',aprovado=False,**(dict(formato='longo') if inteiro else {}),**(dict(pai=i,vinculo='Pendente') if pai and net=='youtube' else {})))
     return {'ok':True}
 
 agenda.install(app,base,pool,clip)
 diretor.install(app,base,pool)
+dark.install(app,base,pool)
 lixeira.install(app,base,agenda.lock)
 armazenamento.install(app,base,agenda.lock,lambda:bool(pool.pending))
 for module in (editor_legendas,capas,revisao):module.install(app,base,pool,store,agenda.lock)
@@ -183,7 +195,10 @@ def recover():
     """Projetos sem motor vivo: volta à revisão se há escolhas salvas; senão, Interrompido."""
     for state in jobs.glob('*/estado'):
         if state.read_text(encoding='utf8',errors='replace') in (*armazenamento.PARADOS,revisao.ESPERA):continue
-        state.write_text(revisao.ESPERA if (state.parent/'revisao.json').is_file() else 'Interrompido',encoding='utf8')
+        p=state.parent
+        # Canal dark com as cenas guardadas volta para onde dá para continuar, sem gastar de novo.
+        volta=('Pronto' if (p/'saida/clips/video.mp4').is_file() else revisao.ESPERA) if (p/'montagem.json').is_file() else revisao.ESPERA if (p/'revisao.json').is_file() else 'Interrompido'
+        state.write_text(volta,encoding='utf8')
 
 if __name__=='__main__':
     recover()

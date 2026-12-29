@@ -6,6 +6,7 @@ from flask import request, abort, send_file
 from backend.biblioteca.catalog import Catalog
 from backend.criacoes import palco, visual, gabarito, ia, narracao
 from backend.criacoes.palco import captions
+from backend.dark import gemini
 
 FREE_MODELS={
     'deepseek-v4.1-flash-free':'DeepSeek V4.1 Flash Free',
@@ -132,7 +133,7 @@ def install(app,base,pool):
     def director():
         with lock:
             data=read()
-            if request.method=='GET':return dict(**data,gemini=bool(os.getenv('GEMINI_API_KEY')),opencode=FREE_MODELS if OPEN_CODE else {},
+            if request.method=='GET':return dict(**data,gemini=bool(gemini.chave(base)),opencode=FREE_MODELS if OPEN_CODE else {},
                 vocabulario=dict(lugares=list(visual.LUGARES),especies=list(visual.ESPECIES)))
             if len(request.get_data())>4000000:abort(413)
             j=request.get_json()
@@ -155,8 +156,8 @@ def install(app,base,pool):
         if not isinstance(prompt,str) or not 0<len(prompt)<=16000:abort(400)
         if j.get('provider')=='opencode':return opencode_script(j.get('model'),prompt)
         if j.get('provider','gemini')!='gemini':abort(400)
-        key=os.getenv('GEMINI_API_KEY')
-        if not key:return {'error':'Configure GEMINI_API_KEY e reinicie o Studio.'},400
+        key=gemini.chave(base)
+        if not key:return {'error':'Informe a chave do Gemini em Canal dark.'},400
         payload=dict(contents=[dict(parts=[dict(text=prompt)])],generationConfig=dict(responseMimeType='application/json'))
         req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
             data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key})
@@ -177,10 +178,10 @@ def install(app,base,pool):
                 'sem inventar lugares quando a fala não dá pista; nesses casos mantenha o cenário anterior. '
                 'Comece em dia. Falas: '+json.dumps(lines,ensure_ascii=False))
         provider=j.get('provider','opencode')
-        if provider=='gemini' and os.getenv('GEMINI_API_KEY'):
+        if provider=='gemini' and gemini.chave(base):
             payload=dict(contents=[dict(parts=[dict(text=prompt)])],generationConfig=dict(responseMimeType='application/json'))
             req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
-                data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
+                data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':gemini.chave(base)})
             try:
                 with urllib.request.urlopen(req,timeout=45) as r: raw=json.load(r)['candidates'][0]['content']['parts'][0]['text']
             except Exception:return {'error':'Gemini indisponível para analisar os cenários.'},502

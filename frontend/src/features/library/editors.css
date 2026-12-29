@@ -48,6 +48,13 @@
   border: 1px dashed var(--color-warning);
   pointer-events: none;
 }
+/* miniatura do YouTube: SAFE_LARGA em 1280x720 */
+.coverPreview[data-wide='true'] {
+  aspect-ratio: 16 / 9;
+}
+.coverPreview[data-wide='true'] .safeArea {
+  inset: 5.56% 3.13% 13.89% 3.13%;
+}
 .captionWords input {
   width: auto;
   height: 34px;

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, client, error, starting } from '../../lib/api'
+import { api, copy, client, error, starting } from '../../lib/api'
 import { ArrowLeft, ArrowRight, Check, Circle, ClipboardPaste, ImageIcon, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Choice } from '../../components/Choice'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
@@ -61,14 +61,6 @@ function write(next: Series[]) {
   })
   disk.tail = run.catch(() => {})
   return run
-}
-async function copy(value: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    toast.success('Copiado.')
-  } catch {
-    await ask('Selecione o texto e pressione Ctrl+C.', 'Copiar', value)
-  }
 }
 export default function Director() {
   const query = useQuery({ queryKey: ['director'], queryFn: () => api<Book>(root), staleTime: 0 })

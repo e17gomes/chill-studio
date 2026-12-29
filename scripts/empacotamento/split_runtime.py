@@ -10,6 +10,8 @@ def group(name):
     if name.startswith('.venv/Lib/site-packages/'):
         key=name.split('/')[3].lower().split('-')[0]
         if key in ('flask','jinja2','click','waitress','markupsafe','werkzeug','itsdangerous','blinker','colorama','win32','pywin32.pth','pywin32_system32','pywin32_bootstrap.py','pythoncom.py','win32com'):return 'base'
+        # Voz online do Canal dark: pequena, funciona sem o módulo de cortes.
+        if key.removesuffix('.py') in ('edge_tts','aiohttp','aiohappyeyeballs','aiosignal','attr','attrs','frozenlist','multidict','propcache','yarl','idna','certifi','tabulate','typing_extensions'):return 'base'
         if key in ('pythonwin','pywin32.chm','playwright','greenlet','pytest'):return None
         return 'cortes'
     return 'base'

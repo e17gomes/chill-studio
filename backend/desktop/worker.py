@@ -67,7 +67,7 @@ def handle(q,tmp):
             if resp.is_json:return {'data':resp.get_json()}
             if route.startswith(('/video/','/previa/','/api/diretor/clipe/','/api/diretor/narracao/','/midia/')):
                 src=Path(resp.response.file.name).resolve(strict=True)
-                types=('.mp4','.jpg','.png','.srt') if route.startswith('/midia/') else ('.wav',) if route.startswith('/api/diretor/narracao/') else ('.mp4',)
+                types=('.mp4','.jpg','.png','.srt','.zip') if route.startswith('/midia/') else ('.wav',) if route.startswith('/api/diretor/narracao/') else ('.mp4',)
                 if src.suffix.lower() not in types or not src.is_relative_to(base):raise ValueError()
                 if q.get('download'):
                     dest=Path(q['destination'])
