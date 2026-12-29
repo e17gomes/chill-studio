@@ -135,6 +135,21 @@ Cada canal é uma **skill**: um JSON com público, tom, estruturas de roteiro, c
 
 Assista antes de publicar: a IA erra, e plataformas podem não monetizar vídeos genéricos ou repetitivos.
 
+### Documentários
+
+Em **Canal dark**, escolha uma duração de 8, 10 ou 12 minutos. A tela passa para 1920 × 1080; a opção em pé continua disponível.
+
+1. **Capítulos:** o roteiro vem dividido, cada um com abertura, desenvolvimento e conclusão. Edite as falas, mude a ordem e clique em **Salvar roteiro** para continuar depois. Gerar exige ao menos 3 cenas por capítulo.
+2. **Identidade visual:** estilo, personagens e lugares fixos entram no pedido de cada imagem de IA. Até 3 imagens de referência podem ir junto, com a chave do Gemini.
+3. **Animações:** uma cena pode mostrar etapas de um processo ou barras de comparação. Cada item entra quando a fala o cita. **Ver nas duas telas** desenha a versão deitada e em pé.
+4. **Conferir cenas:** a narração e as imagens ficam prontas antes da montagem. Compare as cenas lado a lado e refaça uma sem mexer nas outras. Montar não usa IA paga.
+5. **Cortes:** no vídeo pronto, o Studio sugere até 5 trechos de 65 a 90 segundos, sem frase cortada nem conteúdo repetido, e avisa quando faltam trechos bons. Mude o começo e o fim pelas frases. Cada corte é remontado em 1080 × 1920, com o recorte no assunto ou a imagem inteira sobre fundo desfocado. O recorte pode ser corrigido em cada cena.
+6. **Miniatura:** **Editar capa** abre em 16:9, mostra o tamanho reduzido e exporta em PNG ou JPG. A composição continua editável.
+
+Os intervalos reais dos capítulos aparecem no projeto e vão para a descrição. Um documentário de 12 minutos pode levar mais de meia hora para ficar pronto com a voz local. As cenas guardadas ocupam espaço em `projetos/<id>/cenas/`; excluir o projeto libera.
+
+**Gastos:** cada projeto anota serviço, etapa, quantidade, resultado e custo, inclusive tentativas que falharam depois de cobradas. Chamada sem resposta conta como gasto. O limite por vídeo barra a chamada paga seguinte. Os valores vêm da tabela pública de cada serviço, não da sua fatura, e ficam em [gemini.py](backend/dark/gemini.py) e [material.py](backend/dark/material.py).
+
 ### Narração pronta
 
 Cada cena usa a voz local do personagem. Em **Usar outra narração**, você pode importar um WAV ou MP3 de até 30 MB e 2 minutos ou gerar a fala com a voz Antônio. O áudio toca com a legenda no tempo do episódio e aceita pausas antes e depois.
@@ -175,7 +190,7 @@ Em **Publicar**, revise a prévia, canal, título, descrição, hashtags, classi
 | --- | --- |
 | Mídia para envio | MP4 de até 100 MB |
 | Título | 1 a 100 caracteres |
-| Texto | Até 2.000 caracteres, ou menos conforme a rede: X 280, Bluesky 300, Threads, Pinterest e Mastodon 500 |
+| Texto | Até 5.000 caracteres, ou menos conforme a rede: X 280, Bluesky 300, Threads, Pinterest e Mastodon 500 |
 | Horário | Mais de 2 minutos no futuro, em horário de Brasília, UTC−3 |
 
 **Confirmar o agendamento envia a mídia ao Buffer naquele momento.** Após o aceite, o Buffer executa a publicação no horário escolhido. Você pode fechar o Studio. Confira o resultado final no painel do Buffer.
@@ -185,8 +200,17 @@ Em **Publicar**, revise a prévia, canal, título, descrição, hashtags, classi
 | Rascunho | Revise e edite o conteúdo. |
 | Enviando | Aguarde a resposta e evite repetir o envio. |
 | Agendado | O Buffer aceitou o agendamento. Confira lá para alterar ou cancelar. |
+| Publicado | Você registrou o envio manual de um vídeo longo. |
 | Conferir | A resposta foi inconclusiva. Verifique a fila no Buffer antes de tentar novamente. |
 | Falha | Revise a mídia, a configuração e os limites da conta antes de repetir. |
+
+### Vídeo longo, vínculo e desempenho
+
+O Buffer [publica só Shorts no YouTube](https://support.buffer.com/articles/troubleshooting-video-uploads-in-buffer-LK0CldlFNB): em pé e com até cerca de 3 minutos (consulta em dezembro de 2026). Por isso o documentário vira um rascunho **YouTube · vídeo longo**, que nunca é enviado ao Buffer. Baixe o pacote com vídeo, texto e miniatura, programe no YouTube Studio e registre o link e o horário no rascunho.
+
+Cada corte do documentário guarda o vídeo completo de origem. A [API do YouTube](https://developers.google.com/youtube/v3/docs/videos) não tem campo para vídeo relacionado, então a associação é feita no [YouTube Studio](https://support.google.com/youtube/answer/14075157) e fica pendente até você confirmar em **Publicar**.
+
+Em **Desempenho**, registre visualizações, duração média, retenção e conversões de 24 horas e 7 dias. Campo vazio é dado que a rede não informou; zero é zero. **Buscar no Buffer** preenche o que ele tiver, só perto do fim de cada janela, porque ele informa apenas o total do momento. **Comparar documentários e cortes** junta tudo por projeto e rede.
 
 ### Publicador por linha de comando
 
@@ -218,6 +242,7 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 | `buffer.dpapi` | Chaves das contas do Buffer protegidas pelo Windows para o perfil de origem |
 | `gemini.dpapi` | Chave do Gemini protegida pelo Windows para o perfil de origem |
 | `dark.json` | Skills próprias e histórico de temas do Canal dark |
+| `dark/` | Roteiros salvos, gastos de roteiros ainda sem projeto e prévias de animação |
 
 Para fazer backup, aguarde os trabalhos terminarem, escolha **Sair** na bandeja e copie os diretórios e arquivos da tabela para um local protegido. Preserve os JSONs junto com os bancos. Em outro perfil do Windows, prepare-se para reconectar a conta do Buffer. Favoritos e preferências visuais usam o armazenamento local do WebView2.
 
@@ -288,7 +313,7 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_buffer_contas tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_buffer_contas tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao tests.test_dark tests.test_documentario
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
@@ -298,6 +323,7 @@ node tests/test_componentes.mjs
 .\.venv\Scripts\python.exe -m tests.test_biblioteca
 .\.venv\Scripts\python.exe -m tests.test_react
 .\.venv\Scripts\python.exe -m tests.test_painel
+.\.venv\Scripts\python.exe -m tests.test_documentario_ui
 .\scripts\test-native.ps1
 ```
 
