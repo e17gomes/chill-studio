@@ -28,7 +28,7 @@ Use Windows 10 ou 11 x64 com WebView2 e o runtime Visual C++ x64. A distribuiç�
 
 1. Copie a pasta `Distribuicao/Basico/` para o computador de destino. Mantenha juntos `Instalar.cmd`, `instalar.ps1` e `Studio.zip`.
 2. Execute **Instalar.cmd**. O instalador extrai o conteúdo para `%LOCALAPPDATA%\Programs\ChillStudio`, cria o atalho e abre o aplicativo.
-3. Entre em **Ajustes** para conferir o que está disponível. Meus vídeos, contas, publicação e planejamento já fazem parte do pacote básico.
+3. Entre em **Ajustes › Recursos** para conferir o que está disponível. Meus vídeos, contas, publicação e planejamento já fazem parte do pacote básico.
 
 O instalador para se a pasta de destino já existir. Antes de atualizar uma instalação, faça um [backup](#dados-e-backup). A distribuição básica não contém contas, credenciais ou projetos pessoais.
 
@@ -49,7 +49,7 @@ Cortes e Animação dependem de Vídeo. Se `ffmpeg` e `ffprobe` já estiverem no
 
 ### Instalar recursos opcionais
 
-1. Abra **Ajustes** e confira os recursos marcados como instalados.
+1. Abra **Ajustes › Recursos** e confira os recursos marcados como instalados.
 2. Por padrão, o Studio procura a pasta `Modulos` ao lado da pasta `Basico` usada na instalação. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Instalar de outra pasta ou endereço**.
 3. Clique em **Instalar** e confirme o espaço necessário. Comece por Vídeo se ele estiver ausente.
 
@@ -88,6 +88,8 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 
 ## Criações
 
+No menu, **Criar** reúne **Cortar vídeo**, **Canal dark** e **Episódio animado**, que tem os modos **Com roteiro** e **Diálogo rápido**.
+
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
 | Com roteiro | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
@@ -122,6 +124,8 @@ A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com u
 
 ### Canal dark
 
+São três etapas: **Tema** (assunto, duração e tela), **Roteiro** (texto, capítulos e raio-x) e **Gerar** (voz, imagens e gasto). Você pode voltar a qualquer uma. Trocar de tela não apaga o que está nelas; fechar o Studio apaga, a menos que você use **Salvar roteiro**. Para fazer vários temas de uma vez, marque-os em **Tema** e clique em **Fazer em lote**.
+
 Cada canal é uma **skill**: um JSON com público, tom, estruturas de roteiro, cuidados, cor, voz e trilha. O Studio traz oito e aceita outras, coladas ou criadas pela IA. **Copiar skill** exporta a atual. As suas e o histórico de temas ficam em `dark.json`.
 
 - **Fatos:** vêm do artigo da Wikipédia informado. Artigo com outro título é recusado, para não misturar histórias. As fontes seguem na descrição.
@@ -146,7 +150,7 @@ Em **Canal dark**, escolha uma duração de 8, 10 ou 12 minutos. A tela passa pa
 5. **Cortes:** no vídeo pronto, o Studio sugere até 5 trechos de 65 a 90 segundos, sem frase cortada nem conteúdo repetido, e avisa quando faltam trechos bons. Mude o começo e o fim pelas frases. Cada corte é remontado em 1080 × 1920, com o recorte no assunto ou a imagem inteira sobre fundo desfocado. O recorte pode ser corrigido em cada cena.
 6. **Miniatura:** **Editar capa** abre em 16:9, mostra o tamanho reduzido e exporta em PNG ou JPG. A composição continua editável.
 
-Os intervalos reais dos capítulos aparecem no projeto e vão para a descrição. Um documentário de 12 minutos levou 45 minutos para ficar pronto com a voz local no PC de teste e ocupou 700 MB. As cenas guardadas ocupam espaço em `projetos/<id>/cenas/`; excluir o projeto libera.
+No projeto, **Vídeos**, **Cenas**, **Fazer cortes** e **Gastos** ficam em abas. Os intervalos reais dos capítulos aparecem em **Fazer cortes** e vão para a descrição. Um documentário de 12 minutos levou 45 minutos para ficar pronto com a voz local no PC de teste e ocupou 700 MB. As cenas guardadas ocupam espaço em `projetos/<id>/cenas/`; excluir o projeto libera.
 
 **Gastos:** cada projeto anota serviço, etapa, quantidade, resultado e custo, inclusive tentativas que falharam depois de cobradas. Chamada sem resposta conta como gasto. O limite por vídeo barra a chamada paga seguinte. Os valores vêm da tabela pública de cada serviço, não da sua fatura, e ficam em [gemini.py](backend/dark/gemini.py) e [material.py](backend/dark/material.py).
 
@@ -173,7 +177,7 @@ Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela ban
 
 1. Vincule suas redes no [painel de canais do Buffer](https://account.buffer.com/channels).
 2. Gere uma chave seguindo o [guia de autenticação do Buffer](https://developers.buffer.com/guides/authentication.html).
-3. Abra **Contas**, informe a chave e busque os canais. Para usar mais de uma conta do Buffer, clique em **Adicionar outra conta** e repita com a chave dela.
+3. Abra **Ajustes › Contas**, informe a chave e busque os canais. Para usar mais de uma conta do Buffer, clique em **Adicionar outra conta** e repita com a chave dela.
 4. Associe cada combinação de nicho e rede ao canal correto. Confira os destinos de Chill Entretenimento, Clube dos blocos e Novela de frutas antes do primeiro envio.
 
 Cada vídeo é enviado com a chave da conta dona do canal. **Atualizar canais** consulta todas as contas; se uma falhar, os canais dela continuam como estavam. Remover uma conta apaga só a chave, os canais e os vínculos deste PC: o que já está agendado no Buffer continua lá.
@@ -184,7 +188,7 @@ Redes aceitas: TikTok, YouTube Shorts, Instagram Reels, Facebook Reels, Threads,
 
 **Preparar publicação** cria uma cópia do MP4 e rascunhos separados para YouTube, TikTok e as demais redes com canal escolhido no nicho. Essa etapa ainda não envia o vídeo ao Buffer.
 
-Em **Publicar**, revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
+Em **Publicar**, cada vídeo é uma linha com o estado em cada rede. Clique para abrir e revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
 
 | Regra do Studio | Limite |
 | --- | --- |
