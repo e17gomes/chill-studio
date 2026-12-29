@@ -1,12 +1,14 @@
 """Transforma descrições em português no desenho que o palco 3D monta. Tudo local, sem IA."""
 import re, unicodedata, zlib
 
+VISUAIS=('2d','3d','roblox','minecraft')
+
 def norm(text):
     text=unicodedata.normalize('NFD',str(text or '').lower())
     return ''.join(c for c in text if unicodedata.category(c)!='Mn')
 
 # Ordem importa: compostos antes das cores simples.
-CORES=[('azul[ -]marinho','1c2f66'),('azul[ -]claro|celeste','8fd0ff'),('verde[ -]escuro|musgo','2c6440'),
+CORES=[('azul[ -]petroleo|petroleo','1f5f6b'),('verde[ -]salvia|salvia','9caf88'),('mostarda','d9a21b'),('azul[ -]marinho','1c2f66'),('azul[ -]claro|celeste','8fd0ff'),('verde[ -]escuro|musgo','2c6440'),
  ('verde[ -]claro|verde[ -]limao','a8dc4a'),('verde[ -]agua|turquesa|ciano','27c4bd'),
  ('vermelh[oa]s?|escarlate|rubi','dd2540'),('azul|azuis','2f74dd'),('verdes?|esmeralda','3aa454'),
  ('amarel[oa]s?','ffd034'),('laranjas?|alaranjad[oa]s?','f7862b'),('rox[oa]s?|purpura|violeta','7d3fc4'),
@@ -28,11 +30,13 @@ ESPECIES={'framboesa':('framboesas?','d8204c'),'pera':('peras?','a9cf3e'),'uva':
  'monstro':('monstr[oa]s?|monstrinh[oa]|demonio|diabinho','8a55cf'),'fantasma':('fantasmas?|assombracao','eef2ff'),
  'esqueleto':('esqueletos?|caveira|zumbi','e6e8d8')}
 FRUTAS=list(ESPECIES)[:13]
+BICHOS=list(ESPECIES)[13:25]
+QUADRUPEDES=[k for k in BICHOS if k!='passaro']
 CABELOS={'trancas':'trancas?|maria[ -]chiquinhas?','coque':'coque','cacheado':'cachead[oa]s?|crespo|black power|afro|cachos',
  'moicano':'moicano|topete|espetad[oa]s?','rabo':'rabo de cavalo','ondulado':'ondulad[oa]s?','longo':'cabelos? (?:\\w+ )?(?:longos?|compridos?)|longos cabelos',
  'curto':'cabelos? (?:\\w+ )?curt(?:o|os|inho)','nenhum':'carecas?|sem cabelo'}
 ROUPAS={'vestido':'vestid(?:o|inho)|saia','terno':'terno|smoking|palet[oa]|blazer','macacao':'macacao|jardineira',
- 'jaqueta':'jaqueta|casaco|moletom|jaleco|sobretudo','armadura':'armadura','robe':'robe|tunica|manto|pijama|quimono',
+ 'jaqueta':'jaqueta|casaco|cardigan?|sueter|moletom|jaleco|sobretudo','armadura':'armadura','robe':'robe|tunica|manto|pijama|quimono',
  'camisa':'camis(?:a|eta)|blusa|uniforme|roupas?|colete'}
 ACESSORIOS={'oculos':'oculos','cartola':'cartola','coroa':'coroa|tiara','bone':'bone','chapeu':'chapeu|gorro','laco':'laco|lacinho',
  'mochila':'mochila','capa':'capa','gravata':'gravata','cachecol':'cachecol|lenco','barba':'barba|barbud[oa]','bigode':'bigode|bigodud[oa]',
@@ -48,7 +52,34 @@ def hits(text,table):
         out+=[(m.start(),key) for m in re.finditer(rf'\b(?:{pattern})\b',text)]
     return sorted(out)
 
-def paint(text,nouns,colors=CORES):
+# Palavras que não pedem desenho próprio: qualidades, partes do corpo, posições, tempo e verbos de conversa.
+COMUNS=(r'\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|cem|mil|varios|varias|muit[oa]s?|pouc[oa]s?|mais|menos|bem|tod[oa]s?|tudo|nada|cada|outr[oa]s?|mesm[oa]s?|'
+ r'grandes?|pequen[oa]s?|gigantes?|enormes?|alt[oa]s?|baix[oa]s?|long[oa]s?|compridos?|compridas?|curt[oa]s?|larg[oa]s?|fin[oa]s?|gross[oa]s?|nov[oa]s?|velh[oa]s?|antig[oa]s?|modern[oa]s?|simples|'
+ r'bonit[oa]s?|lind[oa]s?|limp[oa]s?|vazi[oa]s?|chei[oa]s?|clar[oa]s?|escur[oa]s?|brilhantes?|lis[oa]s?|ultim[oa]s?|primeir[oa]s?|unic[oa]s?|cor|cores|tons?|pintad[oa]s?|feit[oa]s?|jovem|jovens|adult[oa]s?|'
+ r'criancas?|menin[oa]s?|garot[oa]s?|homem|homens|mulher|mulheres|moc[oa]s?|rapaz|senhor[a]?|princip[e]|princesa|rei|rainha|brux[oa]|mag[oa]|fada|avo|vovo|pai|mae|filh[oa]s?|irma[o]?|marido|esposa|human[oa]s?|'
+ r'bebe|baixinh[oa]|filhote|gord[oa]|gordinh[oa]|fofinh[oa]|robust[oa]|forte|musculos[oa]|magr[oa]|esguio|esbelt[oa]|loir[oa]|ruiv[oa]|idos[oa]|moren[oa]|pard[oa]|'
+ r'cabecas?|corpo|rostos?|cara|cabelos?|franja|juba|crina|pele|pelos?|pelagem|penas|escamas|olhos?|olhar|bocas?|dentes|maos?|dedos?|bracos?|pernas?|pes?|patas?|costas|ombros?|calcas?|bermuda|shorts?|sapatos?|tenis|botas?|'
+ r'lados?|centro|meio|fundo|frente|tras|cima|volta|direita|esquerda|dentro|fora|longe|perto|direcao|lugar|local|cena|vez|vezes|momento|hora|dia|manha|tarde|instante|tempo|silencio|fim|inicio|'
+ r'ceu|paredes?|azulejos?|chao|piso|grama|areia|tapete|voz|fala|historia|camera|plano|zoom|close|travelling|narrador[a]?|ar|jeito|'
+ r'quadrupede|blocos?|cubos?|quadrad[oa]s?|que|quem|qual|onde|quando|como|se|ja|so|ainda|tambem|nao|nem|ele|ela|eles|elas|isso|isto|aquilo|aqui|ali|la|cad[ae]|enquanto|depois|antes|agora|sempre|nunca|quase|muito|tao|'
+ r'esta|estao|e|sao|era|fica|ficam|ficando|olha|olham|olhando|fala|falam|falando|diz|dizem|tem|ve|veem|vem|vai|vao|faz|fazem|continua|comeca|para|parece|sente|pensa|pensando|sabe|quer|percebe|responde|pergunta|explica|'
+ r'conta|conversa|conversam|observa|observam|encara|escuta|ouve|espera|esperam|narra|narrando|off')
+VAZIAS=re.compile('(?:'+'|'.join([COMUNS,*(p for p,_ in CORES)])+')')
+JUNTA=re.compile(r'[,;.:()]|\b(?:e|com|sem|no|na|nos|nas|ao|aos|sob|sobre|entre|perto|ao lado)\b')
+LIGA='de|do|da|dos|das|em|o|a|os|as|um|uma'.split('|')
+
+def vazia(word):return word in LIGA or bool(VAZIAS.fullmatch(word))
+
+def alheia(between,strict=''):
+    """A cor é de outra coisa, fora do vocabulário, dita entre o substantivo e ela ("praça, peça verde")."""
+    if strict:part=re.sub(rf'^(?:{strict})\b','',between)
+    else:
+        parts=JUNTA.split(between)
+        if len(parts)<2:return False
+        part=parts[-1]
+    return any(not vazia(w) for w in re.findall(r'\w+',part))
+
+def paint(text,nouns,colors=CORES,strict=None):
     """Liga cada cor ao último substantivo antes dela ("vestido vinho", "cabelo verde")."""
     found,used=[],[]
     for pattern,color in colors:
@@ -57,11 +88,16 @@ def paint(text,nouns,colors=CORES):
                 used.append(m.span());found.append((m.start(),color))
     out={}
     for at,color in sorted(found):
-        before=[key for pos,key in nouns if pos<at]
-        if before:out.setdefault(before[-1],color)
+        before=[(pos,key) for pos,key in nouns if pos<at]
+        if before and not alheia(text[before[-1][0]:at],(strict or {}).get(before[-1][1],'')):out.setdefault(before[-1][1],color)
     return out
 
 def pick(seed,items):return items[zlib.crc32(seed.encode())%len(items)]
+
+# "Broche quadrado" não muda a cabeça: a forma precisa estar ligada ao corpo ou à pessoa.
+QUADRADO=re.compile(r'\b(?:cabeca|corpo|rosto|cara|bonec[oa]|personagem|feit[oa]|tod[oa]|menin[oa]|garot[oa]|homem|mulher|'+'|'.join(v[0] for v in ESPECIES.values())
+    +r')(?: (?:e|de|em|forma|'+'|'.join(p for p,_ in CORES)+r'))* (?:blocos?|cubos?|quadrad[oa]s?)\b|^(?:blocos?|cubo|quadrad[oa])\b')
+QUATRO=re.compile(r'\b(?:quatro patas|quadrupede|de estimacao)\b')
 
 def personagem(actor,usadas=()):
     look=norm(actor.get('look'));voice=norm(actor.get('voice'));name=norm(actor.get('name'))
@@ -98,22 +134,24 @@ def personagem(actor,usadas=()):
     # M2 é do narrador. O tom só sobe para criança e bichinho; o resto é a própria voz.
     voices=(('F2','F4','F1','F3','F5') if pitch>1 else ('F5','F3','F1','F4','F2') if pitch<1 else ('F1','F3','F4','F2','F5')) if female else (
         ('M1','M4','M3','M5') if pitch>1 else ('M5','M3','M4','M1') if pitch<1 else ('M4','M1','M3','M5'))
-    voz=next((v for v in voices if v not in usadas),voices[len(usadas)%len(voices)])
+    voz=min(voices,key=usadas.count)
     tom=1.1 if size<.9 or re.search(r'\b(infantil|crianca|menin[oa])\b',look+' '+voice) else 1
-    outfit=clothes[0][1] if clothes else ('vestido' if female and kind in FRUTAS else 'terno' if kind in FRUTAS else 'nenhum' if kind in ('fantasma','esqueleto','robo') else 'camisa')
+    # Há menos vozes que personagens: quem repete a voz muda de tom.
+    if usadas.count(voz):tom=round(tom*(.92,1.08,.86,1.15)[(usadas.count(voz)-1)%4],3)
+    outfit=clothes[0][1] if clothes else ('vestido' if female and kind in FRUTAS else 'terno' if kind in FRUTAS else 'nenhum' if kind in ('fantasma','esqueleto','robo',*BICHOS) else 'camisa')
     seen=[]
     for _,key in extras:
         if key not in seen:seen.append(key)
-    return dict(nome=str(actor.get('name') or 'Personagem'),especie=kind,fruta=kind in FRUTAS,bloco=bool(re.search(r'\b(blocos?|quadrad[oa]|cubo)\b',look)),
+    return dict(nome=str(actor.get('name') or 'Personagem'),especie=kind,fruta=kind in FRUTAS,bloco=bool(QUADRADO.search(look)),quatro=kind in QUADRUPEDES and bool(QUATRO.search(look)),
         pele=skin,cabelo=style,cabelo_cor=haircolor or ('2f7a44' if kind in FRUTAS else pick(name+'c',['3a2430','5b3521','26222f','8a4b2a'])),
         olhos=colors.get('olhos','281935'),roupa=outfit,
         roupa_cor=colors.get('roupa') or ('1c2f66' if outfit=='terno' else pick(name+'r',['f37225','228ba1','7d3fc4','3aa454','dd2540','f0b92e'])),
-        calca=colors.get('calca','2b2740'),sapato=colors.get('sapato','fff5cf'),
+        calca=colors.get('calca','2b2740'),sapato=colors.get('sapato') or (skin if outfit=='nenhum' and kind in BICHOS else 'fff5cf'),
         acessorios=[dict(tipo=k,cor=colors.get(k) or COR_PADRAO[k]) for k in seen],altura=size,largura=width,
         voz=voz,tom=tom)
 
 ITENS={'arvore':'arvores?','pinheiro':'pinheiros?','palmeira':'palmeiras?|coqueiros?','predio':'predios?|arranha-ceus?','casa':'casas?|casinhas?|cabana|vila',
- 'montanha':'montanhas?|colinas?|morros?','castelo':'castelos?|torres?','nuvem':'nuvens|nuvem','flor':'flor(?:es|ido|ida)?','pedra':'pedras?|rochas?',
+ 'montanha':'montanhas?(?! de (?!neve|pedra|gelo|terra|dia|noite|tarde|manha))|colinas?|morros?','castelo':'castelos?|torres?','nuvem':'nuvens|nuvem','flor':'flor(?:es|ido|ida)?','pedra':'pedras?|rochas?',
  'cogumelo':'cogumelos?','cerca':'cercas?','mar':'mar|oceano|lago|rio','barco':'barcos?|navios?','foguete':'foguetes?|nave','planeta':'planetas?',
  'vulcao':'vulcao|vulcoes','cristal':'crista(?:l|is)','carro':'carros?','poste':'postes?','barraca':'barracas?|tendas?','bau':'baus?|tesouro',
  'cacto':'cactos?','arcoiris':'arco[ -]iris','tumulo':'tumulos?|lapides?','ponte':'pontes?',
@@ -141,7 +179,7 @@ LUGARES={
  'caverna':('caverna|gruta|mina',1,'4a4160','3a3448',['pedra','cristal','bau']),
  'cemiterio':('cemiterio',0,'56507c','4c5a4e',['tumulo','cerca','arvore']),
  'vulcao':('vulcao',0,'b5533c','4f3b3c',['vulcao','pedra']),
- 'montanha':('montanhas?|colina|vale',0,'8fd4f2','79b36a',['montanha','pinheiro','nuvem','flor']),
+ 'montanha':('montanhas?(?! de (?!neve|pedra|gelo|terra|dia|noite|tarde|manha))|colina|vale',0,'8fd4f2','79b36a',['montanha','pinheiro','nuvem','flor']),
  'cidade':('cidade|ruas?|avenida|bairro|praca|calcada',0,'9ecbea','757b88',['predio','poste','carro','nuvem']),
  'parque':('parque|jardim|quintal|parquinho',0,'8fdcff','74bb66',['arvore','flor','cerca','nuvem'])}
 CLIMAS={'chuva':'chuva|chovendo|tempestade','neve':'neve|nevando|gelo|natal','bolhas':'bolhas|fundo do mar|submarin[oa]','vagalumes':'vagalumes?|magic[oa]|encantad[oa]|brilhos','folhas':'folhas|outono|vento'}
@@ -158,7 +196,8 @@ def lugar(text,colored=True):
         if key not in items:items.append(key)
     nouns=sorted([(m.start(),'ceu') for m in re.finditer(r'\b(ceu|paredes?|azulejos?)\b',text)]+[(p,'ceu') for p,_ in base]
         +[(m.start(),'chao') for m in re.finditer(r'\b(chao|piso|grama|areia|tapete)\b',text)]+[(p,k) for p,k in hits(text,ITENS) if not any(p==q for q,_ in base)])
-    colors=paint(text,nouns) if colored else {}
+    # A cor só é do céu (ou da parede) se vier junto dele ou do nome do lugar.
+    colors=paint(text,nouns,strict={'ceu':'|'.join(['ceu|paredes?|azulejos?',*(v[0] for v in LUGARES.values())])}) if colored else {}
     light=next((name for name,pattern in LUZES if re.search(rf'\b(?:{pattern})\b',text)),'noite' if kind=='espaco' else 'penumbra' if kind in ('caverna','cemiterio') else 'dia')
     weather=[k for k in dict.fromkeys(k for _,k in hits(text,CLIMAS))]
     if (light=='noite' and not inside):weather.append('estrelas')
@@ -168,10 +207,16 @@ def lugar(text,colored=True):
 
 CAMERAS={'aberto':'plano aberto|plano geral|camera aberta','close':'close|plano fechado|camera parada no rosto','aproxima':'aproxima\\w*|zoom|mergulha\\w*|fecha\\w*',
  'afasta':'afasta\\w*|revela\\w*|recua','lateral':'lateral|travelling|panoramica|segue|acompanha\\w*','orbita':'orbita\\w*|gira\\w*|em volta','treme':'treme\\w*|tremendo'}
+# Quem faz estas ações leva uma caixa da cor do objeto descrito.
+SEGURAM=('segura','entrega','encaixa','morde')
+CAIXA='c58a56'
 ACOES={'corre':'corr(?:e|endo)|disparad[oa]','entra':'entra(?:ndo)?|chega(?:ndo)?|aparece|surge','sai':'sai|saindo|vai embora|(?<!olhar )foge|fugindo','pula':'pul(?:a|ando)|salt(?:a|ando)',
  'danca':'danca(?:ndo)?|rebola','comemora':'comemora(?:ndo)?|festeja|vibra de','treme':'trem(?:e|em|endo)|enrijece|estremece','acena':'acena(?:ndo)?|tchau',
  'cai':'cai|caindo|desmaia|tropeca','voa':'voa(?:ndo)?|flutua(?:ndo)?','nega':'nega|balanca a cabeca','aponta':'aponta(?:ndo)?|ergue|mostra',
- 'rodopia':'rodopia(?:ndo)?|gira sobre si','anda':'anda(?:ndo)?|caminha(?:ndo)?|passeia|se aproxima'}
+ 'rodopia':'rodopia(?:ndo)?|gira sobre si','anda':'anda(?:ndo|m)?|caminha(?:ndo|m)?|passeia|se aproxima|atravessa(?:ndo)?',
+ 'segura':'segur(?:a|ando)(?! (?:a mao|as maos|o choro|o riso))|carreg(?:a|ando)|traz(?:endo)?|leva(?:ndo)? (?:um|uma|o|a|os|as|seu|sua)(?! (?:susto|tombo))',
+ 'entrega':'entreg(?:a|ando)|oferece(?:ndo)?','encaixa':'encaix(?:a|ando)','martela':'martel(?:a|ando|o)','morde':'mord(?:e|endo)|mastig(?:a|ando)',
+ 'cheira':'cheir(?:a|ando)|farej(?:a|ando)','agacha':'agach(?:a|ando|ad[oa])|ajoelh(?:a|ando|ad[oa])|se abaixa'}
 EMOCOES={'bravo':'brav[oa]|raiva|furios[oa]|irritad[oa]|grita(?:ndo)?|braco[s]? cruzad[oa]s|cruza os bracos','triste':'triste|chora(?:ndo)?|lagrimas?|olhos molhados|magoad[oa]',
  'medo':'medo|assustad[oa]|panico|apavorad[oa]|trem(?:e|em|endo)|enrijece','surpreso':'surpres[oa]|choque|espantad[oa]|boca (?:entreabre|aberta)|boquiabert[oa]|arregala',
  'feliz':'feliz|sorri(?:ndo|so)?|ri|rindo|alegre|content[e]|animad[oa]|comemora'}
@@ -204,6 +249,13 @@ def resolver(series_actors,scenes):
             # No mesmo lugar ninguém some sozinho: só quem saiu de cena.
             present=(list(cast) if place_text==previous else [])+[i for _,i in spots]
             if not present and talker<0:present=list(range(min(2,len(names))))
+        # Quem fala fora do elenco pedido, ou "narrando", só empresta a voz.
+        off=talker>=0 and (bool(chosen) and talker not in chosen or bool(re.search(rf'\b{re.escape(names[talker])}\b[^.!?]*\b(?:narrando|em off)\b',plain)))
+        if off:
+            seen=[i for i in present if i!=talker]
+            off=bool(seen);present=seen or present
+        voice=talker
+        if off:talker=-1
         if talker>=0 and talker not in list(dict.fromkeys(present))[:4]:present=[talker]+present
         present=list(dict.fromkeys(present))[:4]
         # Quem continua em cena guarda o lugar; os outros entram depois.
@@ -213,30 +265,113 @@ def resolver(series_actors,scenes):
             return before[-1] if before else talker if talker>=0 else present[0]
         moves,moods={},{}
         spoken=re.sub(r'[^.!?;,]*\b(camera|plano|zoom|close|travelling)\b[^.!?;,]*',lambda m:' '*len(m[0]),plain)
-        for at,key in hits(spoken,ACOES):moves.setdefault(owner(at),key)
+        items={}
+        for at,key in hits(spoken,ACOES):
+            one=owner(at)
+            if one in moves:continue
+            moves[one]=key
+            after=re.split(r'[.!?;]',spoken[at:])[0]
+            if key in SEGURAM and (key!='morde' or re.match(r'\w+ (?:um|uma|o|a|os|as|seu|sua)\b',after)):
+                found=sorted((m.start(),color) for pattern,color in CORES for m in re.finditer(rf'\b(?:{pattern})\b',after))
+                items[one]=found[0][1] if found else CAIXA
         for at,key in hits(spoken,EMOCOES):moods.setdefault(owner(at),key)
         main=talker if talker>=0 else present[0]
-        if s.get('move') in ACOES or s.get('move')=='parado':moves[main]=s['move']
+        if s.get('move') in ACOES or s.get('move')=='parado':
+            moves[main]=s['move']
+            if s['move'] in SEGURAM:items.setdefault(main,CAIXA)
+            else:items.pop(main,None)
         if s.get('mood') in EMOCOES or s.get('mood')=='neutro':moods[main]=s['mood']
         shots=' '.join(re.findall(r'[^.!?;,]*\b(?:camera|plano|zoom|close|travelling)\b[^.!?;,]*',plain))
         found=hits(shots,CAMERAS)
         camera=s.get('camera')
         if camera not in CAMERAS:
             camera=found[0][1] if found else 'aberto' if n==0 or place_text!=previous or talker<0 else ('close','aproxima','lateral')[n%3]
-        out.append(dict(acao=action,lugar=len(places)-1,who=talker,line=line,cast=present,camera=camera,seconds=s.get('seconds') or 0,
+        out.append(dict(acao=action,lugar=len(places)-1,who=talker,narra=voice if off else -1,audio=s.get('audio'),objetos={str(k):v for k,v in items.items()},line=line,cast=present,camera=camera,seconds=s.get('seconds') or 0,
             moves={str(k):v for k,v in moves.items()},moods={str(k):v for k,v in moods.items()}))
-        if talker>=0:speaker=talker
+        if voice>=0:speaker=voice
         cast=[i for i in present if moves.get(i)!='sai']
     return places,out
 
 def resumo_personagem(d):
     parts=[d['especie']]+(['cabelo '+d['cabelo']] if d['cabelo']!='nenhum' else [])+([d['roupa']] if d['roupa']!='nenhum' else [])
+    parts+=['quatro patas']*d['quatro']+['corpo de blocos']*d['bloco']
     return ' · '.join(parts+[a['tipo'] for a in d['acessorios']]+['voz '+('feminina' if d['voz'][0]=='F' else 'masculina')])
 
 def resumo_cena(places,scene,actors):
     p=places[scene['lugar']]
     name=lambda i:actors[i].get('name') or 'Personagem'
+    voice='narrador' if scene['who']<0 else name(scene['who'])
+    if scene['narra']>=0:voice=name(scene['narra'])+' (só a voz)'
     parts=[p['nome']+' · '+p['luz']+''.join(' · '+c for c in p['clima']),'câmera '+scene['camera'],
-        'em cena: '+', '.join(map(name,scene['cast'])),'fala: '+('narrador' if scene['who']<0 else name(scene['who'])) if scene['line'] else 'sem fala']
+        'em cena: '+', '.join(map(name,scene['cast'])),'fala: '+voice if scene['line'] or scene['audio'] else 'sem fala']
+    # O close enquadra quem fala e quem age.
+    out=[name(i) for i in scene['cast'] if i!=scene['who'] and scene['moves'].get(str(i),'parado')=='parado']
+    if scene['camera']=='close' and out and len(out)<len(scene['cast']):parts.append('fora do close: '+', '.join(out))
     parts+=[name(int(i))+' '+m for i,m in list(scene['moves'].items())+list(scene['moods'].items()) if int(i) in scene['cast']]
     return ' | '.join(parts)
+
+SOLTAS='e com de do da dos das no na nos nas ao aos o a os as um uma uns umas seu sua seus suas pelo pela num numa ate contra sem sobre sob entre'.split()
+
+def ignorado(text,names=(),acao=False):
+    """O que a descrição pede e o palco não desenha, com as palavras da pessoa.
+
+    shortcut: acha substantivos pela posição na frase, sem dicionário; trocar por um léxico se os avisos errados incomodarem."""
+    text=unicodedata.normalize('NFC',str(text or ''));plain=norm(text)
+    if len(plain)!=len(text):text=plain
+    out=[]
+    def say(v):
+        if norm(v) not in map(norm,out):out.append(v)
+    def blank(m):return ' '*len(m[0])
+    for m in re.finditer(r'["“”«]([^"“”»]{2,80})["“”»]',plain):say('texto “'+text[m.start(1):m.end(1)]+'”')
+    plain=re.sub(r'["“”«][^"“”»]{2,80}["“”»]',blank,plain)
+    if acao:plain=re.sub(r'[^.!?;,]*\b(camera|plano|zoom|close|travelling)\b[^.!?;,]*',blank,plain)
+    seen={};label={}
+    def mark(table,kind):
+        for key,pattern in table.items():
+            for m in re.finditer(rf'\b(?:{pattern})\b',plain):
+                for k in range(m.start(),m.end()):seen.setdefault(k,kind);label.setdefault(k,key)
+    mark({n:re.escape(n) for n in map(norm,names) if n.strip()},'nome')
+    if acao:mark(ACOES,'acao');mark(EMOCOES,'acao')
+    else:
+        mark({k:v[0] for k,v in ESPECIES.items()},'coisa')
+        for table in (ROUPAS,ACESSORIOS):mark(table,'veste')
+        mark(CABELOS,'coisa')
+    for table in ({k:v[0] for k,v in LUGARES.items()},ITENS,CLIMAS,dict(LUZES)):mark(table,'coisa')
+    wait=not acao;verb=False;held=False;last=-9
+    end=0
+    for m in re.finditer(r'\w+',plain):
+        at,word=m.start(),m[0]
+        if re.search(r'[,;.:!?()]',plain[end:at]):
+            wait=not acao;verb=False
+            if re.search(r'[.!?;]',plain[end:at]):held=False
+        gap=plain[end:at];before=last;end=m.end()
+        kind=seen.get(at)
+        if kind=='nome':wait=False;verb=True;continue
+        if kind:
+            if label[at] in SEGURAM:held=True
+            wait=kind=='veste' or word.split()[-1] in SOLTAS;verb=False
+            if plain[at:].startswith('leva'):wait=True
+            continue
+        if word in SOLTAS:
+            wait=word!='e' or not acao
+            if word not in ('de','do','da'):last=-9
+            continue
+        if vazia(word):
+            if word!='se':verb=False
+            continue
+        if verb and re.search(r'(?:a|e|am|em|ndo)$',word):say(text[at:end]);verb=False;continue
+        verb=False
+        if not wait or acao and len(word)>3 and re.search(r'[aei]r$',word):continue
+        wait=False
+        if before>=0 and out and re.fullmatch(r' d[eoa]s? ',plain[before:at]):out[-1]=out[-1].replace(' (vira uma caixa)','')+text[before:end]+(' (vira uma caixa)' if out[-1].endswith('caixa)') else '')
+        else:say(text[at:end]+(' (vira uma caixa)' if held else ''))
+        held=False
+        last=end
+    return out
+
+def avisos(actors,scenes):
+    """Tudo o que o episódio pede e não vai aparecer, sem repetir."""
+    names=[a.get('name') for a in actors]
+    found=[w for a in actors for w in ignorado(a.get('look'),names)]
+    for s in scenes:found+=ignorado(s.get('place'))+ignorado(s.get('action'),names,True)
+    return list({norm(w):w for w in reversed(found)}.values())[::-1]

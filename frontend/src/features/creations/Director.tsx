@@ -7,16 +7,18 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, client, error, starting } from '../../lib/api'
-import { ArrowLeft, ArrowRight, Check, Circle, ClipboardPaste, ImageIcon, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { api, copy, client, error, starting } from '../../lib/api'
+import { Circle, ClipboardPaste, ImageIcon, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Choice } from '../../components/Choice'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
+import { StepList, StepNav, focusStep } from '../../components/Steps'
+import { Tabs, TabsContent } from '../../components/ui/tabs'
 import {
   cameras,
   describe,
   episode,
   guess,
   instruction,
+  looks,
   looksJson,
   moods,
   moves,
@@ -25,6 +27,7 @@ import {
   readScript,
   restyle,
   series,
+  tag,
   visual,
   writeScript,
   type Actor,
@@ -34,6 +37,7 @@ import {
   type Series,
 } from './directorPlan'
 import { AiVideo, dollars, useAiVideo } from './AiVideo'
+import { ANTONIO, SceneNarration } from './Narration'
 import './director.css'
 
 const root = '/api/diretor'
@@ -43,7 +47,7 @@ const STEPS = [
   ['cenas', 'Cenas'],
   ['montar', 'Gerar'],
 ] as const
-type Shot = { image: string; lido: string }
+type Shot = { image: string; lido: string; ignorado?: string[] }
 const blank = (): Scene => ({ action: '', line: '', seconds: 0 })
 // Uma gravação por vez: a próxima versão só existe depois da resposta anterior.
 // Fora do componente porque trocar de tela não pode perder o que ainda não foi gravado.
@@ -59,14 +63,6 @@ function write(next: Series[]) {
   disk.tail = run.catch(() => {})
   return run
 }
-async function copy(value: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    toast.success('Copiado.')
-  } catch {
-    await ask('Selecione o texto e pressione Ctrl+C.', 'Copiar', value)
-  }
-}
 export default function Director() {
   const query = useQuery({ queryKey: ['director'], queryFn: () => api<Book>(root), staleTime: 0 })
   if (!query.data)
@@ -76,6 +72,11 @@ export default function Director() {
       </p>
     )
   return <Editor initial={query.data} />
+}
+
+/** O que o texto pede e o palco não tem: melhor saber antes de gerar. */
+function Missing({ items = [] }: { items?: string[] }) {
+  return items.length ? <p className="text-warning!">Não sei desenhar: {items.join(', ')}.</p> : null
 }
 
 function Editor({ initial }: { initial: Book }) {
@@ -119,7 +120,6 @@ function Editor({ initial }: { initial: Book }) {
   const [shots, setShots] = useState<Record<string, Shot>>({})
   const actorKey = (a: Actor) => JSON.stringify([a.name, a.look, a.voice, visual(s)])
   const sceneKey = JSON.stringify([visual(s), s.actors, scenes.slice(0, at + 1)])
-  const here = STEPS.findIndex(([id]) => id === step)
   const done: Record<string, boolean> = { roteiro: scenes.length > 0, elenco: s.actors.length > 0, cenas: scenes.length > 0 }
   // Sem texto próprio, mostra o que as cenas dizem; só vira texto do episódio se a pessoa mexer.
   const written = e.script === undefined && step === 'roteiro' ? writeScript(s, e) : ''
@@ -128,12 +128,14 @@ function Editor({ initial }: { initial: Book }) {
   const i = Math.min(pick, s.actors.length - 1)
   const a: Actor | undefined = s.actors[i]
   const ready = !!e.title.trim() && scenes.length > 0 && s.actors.length > 0
+  const missing = useQuery({
+    queryKey: ['avisos', JSON.stringify([s.actors, scenes])],
+    queryFn: () => api<{ ignorado: string[] }>(root + '/avisos', { actors: s.actors, scenes }),
+    enabled: step === 'montar' && ready,
+  })
   function goTo(next: string) {
     setStep(next)
-    // O botão clicado sai da tela com a etapa; o foco segue para a aba aberta.
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`.director [data-step="${next}"]`)?.focus(),
-    )
+    focusStep(next)
   }
   function reset() {
     setJson('')
@@ -233,7 +235,7 @@ function Editor({ initial }: { initial: Book }) {
     const fresh = next.actors.filter((a) => !s.actors.some((b) => b.name.toLowerCase() === a.name.toLowerCase()))
     change({ ...found, episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)) })
     toast.message(
-      'Entendi: ' + visual(next).toUpperCase() + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
+      'Entendi: ' + tag(visual(next)) + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
         (fresh.length ? ' · personagens novos: ' + fresh.map((a) => a.name).join(', ') : ''),
     )
     reset()
@@ -245,7 +247,7 @@ function Editor({ initial }: { initial: Book }) {
       const { all: whole, name, visual: look, kind, actors, episodes } = readJson(text)
       if (whole) {
         if (actors.length > 20) throw new Error('Use até 20 personagens por série.')
-        const made: Series = { ...series(), name, style: look?.toUpperCase() ?? '', kind: kind ?? 'animacoes', actors, episodes }
+        const made: Series = { ...series(), name, style: tag(look ?? ''), kind: kind ?? 'animacoes', actors, episodes }
         // Série inteira nunca sobrescreve outra; só ocupa o lugar da atual se ela ainda está em branco.
         const blankNow = !s.name && !s.actors.length && s.episodes.every((v) => !v.scenes.length && !v.script && !v.idea)
         edit(blankNow ? all.map((v, i) => (i === index ? made : v)) : [...all, made], blankNow ? index : all.length, 0)
@@ -417,13 +419,7 @@ function Editor({ initial }: { initial: Book }) {
           </small>
       </div>
       <Tabs className="min-w-0 gap-5" value={step} onValueChange={setStep}>
-        <TabsList className="steps" aria-label="Etapas do episódio">
-          {STEPS.map(([id, label], i) => (
-            <TabsTrigger key={id} value={id} data-step={id} data-done={done[id]}>
-              <i aria-hidden="true">{done[id] && step !== id ? <Check /> : i + 1}</i> {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <StepList steps={STEPS} step={step} done={done} label="Etapas do episódio" />
         <div className="panel desk">
         <TabsContent value="elenco" className="step">
           <div>
@@ -527,6 +523,7 @@ function Editor({ initial }: { initial: Book }) {
                 <figure className="shot">
                   <img src={shots[actorKey(a)].image} alt={'Personagem ' + a.name} />
                   <figcaption>Entendi: {shots[actorKey(a)].lido}</figcaption>
+                  <Missing items={shots[actorKey(a)].ignorado} />
                 </figure>
               ) : (
                 <div className="noShot"><ImageIcon aria-hidden="true" /></div>
@@ -658,10 +655,7 @@ function Editor({ initial }: { initial: Book }) {
               <Choice
                 label="Visual da série"
                 value={visual(s)}
-                options={[
-                  { value: '3d', label: '3D' },
-                  { value: '2d', label: 'Desenho 2D' },
-                ]}
+                options={looks}
                 onValueChange={(v) => change({ style: restyle(s.style, v) })}
               />
             </label>
@@ -678,7 +672,7 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
           </div>
-          <small>Se o roteiro disser “2D infantil” ou “novela em 3D”, isso muda sozinho.</small>
+          <small>Se o roteiro disser “2D infantil” ou “estilo Minecraft”, isso muda sozinho.</small>
               <details>
                 <summary>Lembrar para os próximos episódios</summary>
                 <label>
@@ -730,7 +724,7 @@ function Editor({ initial }: { initial: Book }) {
               <div className="step">
               <div className="line">
                 <strong>Cena {at + 1}</strong>
-                {c.line.trim() ? (
+                {c.line.trim() || c.audio ? (
                   <small className="ml-auto">Dura o tempo da fala</small>
                 ) : (
                   <Choice
@@ -776,7 +770,8 @@ function Editor({ initial }: { initial: Book }) {
                   maxLength={300}
                   value={c.line}
                   placeholder="Deixe vazio para uma cena sem fala"
-                  onChange={(ev) => scene(at, { line: ev.target.value })}
+                  // A voz gerada diz o texto antigo: mudou a fala, ela sai.
+                  onChange={(ev) => scene(at, { line: ev.target.value, ...(c.audio?.nome === ANTONIO && { audio: null }) })}
                 />
               </label>
               <label>
@@ -792,6 +787,7 @@ function Editor({ initial }: { initial: Book }) {
                   onValueChange={(v) => scene(at, { who: v })}
                 />
               </label>
+              <SceneNarration scene={c} onChange={(audio) => scene(at, { audio })} task={task} />
               <details>
                 <summary>Câmera, emoção e quem aparece</summary>
                 <p>Em automático, o Studio decide pela descrição da cena.</p>
@@ -833,6 +829,7 @@ function Editor({ initial }: { initial: Book }) {
                   )
                 })}
               </fieldset>
+              <small>Se quem fala não estiver marcado, só a voz dele é ouvida.</small>
               </details>
               </div>
               <aside className="scenePreview">
@@ -853,6 +850,7 @@ function Editor({ initial }: { initial: Book }) {
                 <figure className="shot">
                   <img src={shots[sceneKey].image} alt={'Prévia da cena ' + (at + 1)} />
                   <figcaption>Entendi: {shots[sceneKey].lido}</figcaption>
+                  <Missing items={shots[sceneKey].ignorado} />
                 </figure>
               ) : (
                 <div className="noShot"><ImageIcon aria-hidden="true" /></div>
@@ -868,7 +866,7 @@ function Editor({ initial }: { initial: Book }) {
             <h2>{e.title.trim() || 'Episódio ' + (num + 1)}</h2>
             <p>
               {scenes.length} {scenes.length === 1 ? 'cena' : 'cenas'} · {s.actors.length}{' '}
-              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {visual(s) === '2d' ? 'desenho 2D' : '3D'}
+              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {looks.find((l) => l.value === visual(s))?.label}
             </p>
           </div>
           {!ready && (
@@ -896,6 +894,7 @@ function Editor({ initial }: { initial: Book }) {
             <Checkbox checked={subs} onChange={(ev) => setSubs(ev.target.checked)} />{' '}
             Colocar legendas
           </label>
+          <Missing items={missing.data?.ignorado} />
           <AiVideo ai={ai} />
           <Button
             disabled={!ready || !ai.ready}
@@ -943,12 +942,7 @@ function Editor({ initial }: { initial: Book }) {
             </aside>
           )}
         </TabsContent>
-        <footer className="stepNav">
-          {here > 0 && (
-            <Button variant="ghost" onClick={() => goTo(STEPS[here - 1][0])}>
-              <ArrowLeft aria-hidden="true" /> {STEPS[here - 1][1]}
-            </Button>
-          )}
+        <StepNav steps={STEPS} step={step} go={goTo} next={step !== 'roteiro' || scenes.length > 0}>
           {step === 'roteiro' && !scenes.length && (
             <Button
               variant="ghost"
@@ -960,12 +954,7 @@ function Editor({ initial }: { initial: Book }) {
               Prefiro montar cena por cena
             </Button>
           )}
-          {here < 3 && (step !== 'roteiro' || scenes.length > 0) && (
-            <Button className="next" onClick={() => goTo(STEPS[here + 1][0])}>
-              Próximo: {STEPS[here + 1][1]} <ArrowRight aria-hidden="true" />
-            </Button>
-          )}
-        </footer>
+        </StepNav>
         </div>
       </Tabs>
     </fieldset>

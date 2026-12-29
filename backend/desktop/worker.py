@@ -11,6 +11,7 @@ from werkzeug.datastructures import FileStorage,MultiDict
 from backend.studio import app,pool,jobs,store,recover
 from backend.desktop import modulos as modules
 pending=pool.pending
+UPLOADS=('/criar','/api/diretor/clipe','/api/diretor/narracao')
 
 class Staged(FileStorage):
     """Our temporary copy: move it into place instead of duplicating it."""
@@ -31,7 +32,7 @@ def handle(q,tmp):
     file=None
     if token and re.fullmatch('[a-f0-9]{32}',token):
         # Desktop: the complete file was already received by Rust.
-        if 'form' not in q or route not in ('/criar','/api/diretor/clipe'):raise ValueError()
+        if 'form' not in q or route not in UPLOADS:raise ValueError()
         file=base/'importacoes'/token
         if not file.is_file():return {'error':'A importação expirou. Envie o arquivo novamente.'}
     elif token:
@@ -50,7 +51,7 @@ def handle(q,tmp):
     if not route.startswith('/') or route.startswith('//'):raise ValueError()
     options=dict(environ_overrides={'chill.ipc':True},headers={'Accept':'application/json'})
     if 'form' in q:
-        if route not in ('/criar','/api/diretor/clipe'):raise ValueError()
+        if route not in UPLOADS:raise ValueError()
         options.update(method='POST',data=q['form'])
     elif 'body' in q:options.update(method='POST',json=q['body'])
     with app.test_request_context(route,**options):
@@ -64,9 +65,9 @@ def handle(q,tmp):
             if resp.status_code>=400:
                 return {'error':(resp.get_json(silent=True) or {}).get('error','Confira os dados e tente novamente.')}
             if resp.is_json:return {'data':resp.get_json()}
-            if route.startswith(('/video/','/previa/','/api/diretor/clipe/','/midia/')):
+            if route.startswith(('/video/','/previa/','/api/diretor/clipe/','/api/diretor/narracao/','/midia/')):
                 src=Path(resp.response.file.name).resolve(strict=True)
-                types=('.mp4','.jpg','.png','.srt') if route.startswith('/midia/') else ('.mp4',)
+                types=('.mp4','.jpg','.png','.srt','.zip') if route.startswith('/midia/') else ('.wav',) if route.startswith('/api/diretor/narracao/') else ('.mp4',)
                 if src.suffix.lower() not in types or not src.is_relative_to(base):raise ValueError()
                 if q.get('download'):
                     dest=Path(q['destination'])

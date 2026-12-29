@@ -34,7 +34,7 @@ def run(base):
                 def click(label):p.get_by_text(label,exact=True).first.click()
                 def confirm(label):p.get_by_role('alertdialog').get_by_role('button',name=label).click()
                 try:
-                    click('Criar episódio');click('Diálogo rápido');click('Carregar exemplo');click('Gerar episódio')
+                    click('Episódio animado');click('Diálogo rápido');click('Carregar exemplo');click('Gerar episódio')
                     p.locator('.folderOpen').first.click(timeout=45000)
                     p.get_by_text('Preparar publicação').first.click(timeout=420000)
                     p.wait_for_selector('.agenda article')
@@ -66,7 +66,7 @@ def run(base):
                     assert next((base/'fila').glob('*.mp4')).is_file()
                     click('Lixeira');click('Restaurar')
                     p.get_by_text('Lixeira vazia').wait_for()
-                    click('Contas')
+                    click('Ajustes');click('Contas')
                     with patch.object(publicar,'request',side_effect=[{'data':{'account':{'organizations':[{'id':'abc'}]}}},{'data':{'channels':[{'id':'test','service':'tiktok','name':'Teste'}]}},{'id':'teste1'},{'data':{'createPost':{'post':{'id':'test1'}}}}]) as mock:
                         p.locator('#key').fill('fake');click('Buscar canais')
                         p.locator('[data-field=novelas-tiktok]').click()

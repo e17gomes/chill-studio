@@ -27,7 +27,7 @@
   align-items: center;
 }
 .captionWords input[data-now='true'] {
-  border-color: var(--green);
+  border-color: var(--color-primary);
 }
 .captionWords input[data-changed='true'] {
   text-decoration: underline;
@@ -47,6 +47,13 @@
   inset: 14.06% 12.04% 19.79% 5.56%;
   border: 1px dashed var(--color-warning);
   pointer-events: none;
+}
+/* miniatura do YouTube: SAFE_LARGA em 1280x720 */
+.coverPreview[data-wide='true'] {
+  aspect-ratio: 16 / 9;
+}
+.coverPreview[data-wide='true'] .safeArea {
+  inset: 5.56% 3.13% 13.89% 3.13%;
 }
 .captionWords input {
   width: auto;

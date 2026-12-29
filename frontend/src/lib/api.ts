@@ -9,6 +9,14 @@ export const client = new QueryClient({
 export function error(e: unknown) {
   toast.error(e instanceof Error ? e.message : 'Falha na operação.')
 }
+export async function copy(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success('Copiado.')
+  } catch {
+    await ask('Selecione o texto e pressione Ctrl+C.', 'Copiar', value)
+  }
+}
 /** Avisa na hora do clique; o mesmo aviso vira confirmação, ou sai de cena para o erro aparecer. */
 export async function starting(action: () => Promise<unknown>, done = 'Começou! Acompanhe em Meus vídeos.') {
   const id = toast.loading('Enviando para a fila…')
@@ -32,6 +40,7 @@ export const names = {
 }
 export type Project = {
   tipo: 'criacao' | 'corte'
+  dark?: boolean
   id: string
   nome: string
   estado: string
@@ -50,6 +59,36 @@ export async function restore(id: string) {
   } catch (e) {
     error(e)
   }
+}
+/** Faz um de cada vez e segue adiante se algum falhar. Devolve o que deu certo. */
+export async function batch<T, R>(items: T[], run: (item: T) => Promise<R>) {
+  const done: R[] = []
+  let failure: unknown
+  const id = toast.loading(`Processando ${items.length} ${items.length === 1 ? 'item' : 'itens'}…`)
+  for (const item of items) {
+    try {
+      done.push(await run(item))
+    } catch (e) {
+      failure ??= e
+    }
+  }
+  await update()
+  toast.dismiss(id)
+  if (failure) toast.error(`${done.length} de ${items.length} concluídos. ${failure instanceof Error ? failure.message : 'Tente de novo nos que ficaram.'}`)
+  return done
+}
+/** Move vários para a lixeira, com um só pedido de confirmação e um só Desfazer. */
+export async function discardMany(urls: string[], message: string) {
+  if (!(await ask(message + '\n\nAs publicações no Buffer não serão alteradas.', 'Mover para a lixeira'))) return
+  const done = await batch(urls, (url) => api<{ id: string }>(url, {}))
+  if (done.length)
+    toast.success(done.length === 1 ? '1 item movido para a lixeira.' : done.length + ' itens movidos para a lixeira.', {
+      action: { label: 'Desfazer', onClick: () => void restoreMany(done.map((x) => x.id)) },
+    })
+}
+export async function restoreMany(ids: string[]) {
+  const done = await batch(ids, (id) => api('/restaurar/' + id, {}))
+  if (done.length) toast.success(done.length === 1 ? '1 item restaurado.' : done.length + ' itens restaurados.')
 }
 export async function discard(url: string, message: string) {
   if (!(await ask(message + '\n\nOs rascunhos e as publicações no Buffer não serão alterados.','Mover para a lixeira'))) return

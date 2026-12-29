@@ -28,7 +28,7 @@ Use Windows 10 ou 11 x64 com WebView2 e o runtime Visual C++ x64. A distribuiç�
 
 1. Copie a pasta `Distribuicao/Basico/` para o computador de destino. Mantenha juntos `Instalar.cmd`, `instalar.ps1` e `Studio.zip`.
 2. Execute **Instalar.cmd**. O instalador extrai o conteúdo para `%LOCALAPPDATA%\Programs\ChillStudio`, cria o atalho e abre o aplicativo.
-3. Entre em **Ajustes** para conferir o que está disponível. Meus vídeos, contas, publicação e planejamento já fazem parte do pacote básico.
+3. Entre em **Ajustes › Recursos** para conferir o que está disponível. Meus vídeos, contas, publicação e planejamento já fazem parte do pacote básico.
 
 O instalador para se a pasta de destino já existir. Antes de atualizar uma instalação, faça um [backup](#dados-e-backup). A distribuição básica não contém contas, credenciais ou projetos pessoais.
 
@@ -49,7 +49,7 @@ Cortes e Animação dependem de Vídeo. Se `ffmpeg` e `ffprobe` já estiverem no
 
 ### Instalar recursos opcionais
 
-1. Abra **Ajustes** e confira os recursos marcados como instalados.
+1. Abra **Ajustes › Recursos** e confira os recursos marcados como instalados.
 2. Por padrão, o Studio procura a pasta `Modulos` ao lado da pasta `Basico` usada na instalação. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Instalar de outra pasta ou endereço**.
 3. Clique em **Instalar** e confirme o espaço necessário. Comece por Vídeo se ele estiver ausente.
 
@@ -88,14 +88,17 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 
 ## Criações
 
+No menu, **Criar** reúne **Cortar vídeo**, **Canal dark** e **Episódio animado**, que tem os modos **Com roteiro** e **Diálogo rápido**.
+
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
 | Com roteiro | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
-| Diálogo rápido | Produzir desenhos 2D com duplas prontas | Escolha a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
+| Canal dark | Fazer vídeos narrados, sem apresentador, para um nicho | Escolha o canal, o tema e revise o roteiro. O Studio pesquisa os fatos, busca ou gera as imagens, narra, legenda e compõe a trilha. |
+| Diálogo rápido | Produzir animações com duplas prontas | Escolha o visual, a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
 
 O **Diálogo rápido** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
 
-O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em 3D ou em desenho 2D, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
+O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em desenho 2D, 3D, estilo Roblox ou estilo Minecraft, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
 
 ```text
 Título: A lua sumiu
@@ -111,9 +114,51 @@ N: Ninguém dormiu naquela noite.
 
 Em **Gerar**, a imagem pode ser a animação do Studio, grátis, ou ter a primeira cena ou todas feitas pelo Kling. Nesse caso você usa a sua chave da [fal.ai](https://fal.ai/dashboard/keys), protegida pelo Windows, e paga direto a ela. O Studio mostra o gasto máximo antes, envia uma imagem e a descrição de cada cena e nunca passa desse valor. Se uma cena falhar, fica a animação do Studio.
 
-A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D" ou "3D" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
+A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D", "3D", "estilo Roblox" ou "estilo Minecraft" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
 
-`[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas, e a linha **Entendi** da prévia mostra o que foi lido.
+`[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas. A linha **Entendi** da prévia mostra o que foi lido, e **Não sei desenhar** lista o que o palco não tem, também na etapa Gerar.
+
+- **Objetos:** "segura", "entrega", "encaixa" e "morde" mostram uma caixa, na cor escrita na ação.
+- **Bichos:** ficam em pé como gente. Escreva "de quatro patas" na aparência para que andem como bichos.
+- **Só a voz:** se quem fala não estiver marcado em quem aparece, ou se a ação disser "Mia narrando", só a voz é ouvida.
+
+### Canal dark
+
+São três etapas: **Tema** (assunto, duração e tela), **Roteiro** (texto, capítulos e raio-x) e **Gerar** (voz, imagens e gasto). Você pode voltar a qualquer uma. Trocar de tela não apaga o que está nelas; fechar o Studio apaga, a menos que você use **Salvar roteiro**. Para fazer vários temas de uma vez, marque-os em **Tema** e clique em **Fazer em lote**.
+
+Cada canal é uma **skill**: um JSON com público, tom, estruturas de roteiro, cuidados, cor, voz e trilha. O Studio traz oito e aceita outras, coladas ou criadas pela IA. **Copiar skill** exporta a atual. As suas e o histórico de temas ficam em `dark.json`.
+
+- **Fatos:** vêm do artigo da Wikipédia informado. Artigo com outro título é recusado, para não misturar histórias. As fontes seguem na descrição.
+- **Roteiro:** com a chave do Gemini, o Studio sugere temas, escreve e produz em lote. Sem ela, copie o pedido para outra IA e cole a resposta. O pedido troca a estrutura a cada vídeo e lista os títulos já feitos.
+- **Retenção:** o pedido traz gancho até 3 s, duas viradas, resposta completa e um final que retoma o começo. O roteiro volta com três ganchos alternativos, a chamada que aparece na tela e o fechamento. O raio-x aponta o que costuma fazer sair do vídeo. Cena marcada como **virada** ganha golpe de som e de imagem.
+- **Série:** de 2 ou 3 partes. Cada parte responde o próprio gancho e abre a pergunta da seguinte. Publique na ordem: a tela promete a próxima parte no perfil.
+- **Fechamento:** pergunta de opinião ou convite para seguir. O pedido proíbe "comente SIM" e parecidos, que a Meta [rebaixa](https://transparency.meta.com/features/approach-to-ranking/content-distribution-guidelines/engagement-bait/).
+- **Imagens:** fotos em domínio público, CC0 ou CC BY dos artigos da Wikipédia, com o Openverse de reserva (poucas buscas por dia sem cadastro). Com a chave do Gemini ou da fal, também imagens geradas, com o gasto estimado antes.
+- **Voz:** Gemini, voz online da Microsoft (`edge-tts`, sem garantia de disponibilidade) ou voz local, que exige o módulo Animação e vozes.
+- **Trilha:** composta pelo FFmpeg na hora, sem música de terceiros.
+
+Assista antes de publicar: a IA erra, e plataformas podem não monetizar vídeos genéricos ou repetitivos.
+
+### Documentários
+
+Em **Canal dark**, escolha uma duração de 8, 10 ou 12 minutos. A tela passa para 1920 × 1080; a opção em pé continua disponível.
+
+1. **Capítulos:** o roteiro vem dividido, cada um com abertura, desenvolvimento e conclusão. Edite as falas, mude a ordem e clique em **Salvar roteiro** para continuar depois. Gerar exige ao menos 3 cenas por capítulo.
+2. **Identidade visual:** estilo, personagens e lugares fixos entram no pedido de cada imagem de IA. Até 3 imagens de referência podem ir junto, com a chave do Gemini.
+3. **Animações:** uma cena pode mostrar etapas de um processo ou barras de comparação. Cada item entra quando a fala o cita. **Ver nas duas telas** desenha a versão deitada e em pé.
+4. **Conferir cenas:** a narração e as imagens ficam prontas antes da montagem. Compare as cenas lado a lado e refaça uma sem mexer nas outras. Montar não usa IA paga.
+5. **Cortes:** no vídeo pronto, o Studio sugere até 5 trechos de 65 a 90 segundos, sem frase cortada nem conteúdo repetido, e avisa quando faltam trechos bons. Mude o começo e o fim pelas frases. Cada corte é remontado em 1080 × 1920, com o recorte no assunto ou a imagem inteira sobre fundo desfocado. O recorte pode ser corrigido em cada cena.
+6. **Miniatura:** **Editar capa** abre em 16:9, mostra o tamanho reduzido e exporta em PNG ou JPG. A composição continua editável.
+
+No projeto, **Vídeos**, **Cenas**, **Fazer cortes** e **Gastos** ficam em abas. Os intervalos reais dos capítulos aparecem em **Fazer cortes** e vão para a descrição. Um documentário de 12 minutos levou 45 minutos para ficar pronto com a voz local no PC de teste e ocupou 700 MB. As cenas guardadas ocupam espaço em `projetos/<id>/cenas/`; excluir o projeto libera.
+
+**Gastos:** cada projeto anota serviço, etapa, quantidade, resultado e custo, inclusive tentativas que falharam depois de cobradas. Chamada sem resposta conta como gasto. O limite por vídeo barra a chamada paga seguinte. Os valores vêm da tabela pública de cada serviço, não da sua fatura, e ficam em [gemini.py](backend/dark/gemini.py) e [material.py](backend/dark/material.py).
+
+### Narração pronta
+
+Cada cena usa a voz local do personagem. Em **Usar outra narração**, você pode importar um WAV ou MP3 de até 30 MB e 2 minutos ou gerar a fala com a voz Antônio. O áudio toca com a legenda no tempo do episódio e aceita pausas antes e depois.
+
+A voz Antônio é online: **o texto da fala é enviado à Microsoft**, sempre depois de uma confirmação. Ela usa o [edge-tts](https://github.com/rany2/edge-tts), que não é um serviço oficial e pode parar de funcionar. Em uma cópia do código, instale com `.\.venv\Scripts\python.exe -m pip install edge-tts==7.4.3`. Sem ele, o resto do Studio funciona igual.
 
 ### Opções de roteiro
 
@@ -122,7 +167,7 @@ O campo **Roteiro** aceita um roteiro, só a ideia ou a resposta em JSON de outr
 - **Transformar em cenas** converte o texto na série, no elenco e nas cenas, sem configurar um provedor.
 - **Importar JSON** aparece quando você cola um JSON com a série inteira (elenco, episódios e cenas) ou um episódio. **Copiar gabarito para IA** copia um texto com o formato, os limites e o vocabulário do Studio: cole em qualquer LLM, escreva sua ideia no topo e traga a resposta. O conteúdo sai de [gabarito.py](backend/criacoes/gabarito.py).
 - **Escrever com IA** cria as cenas a partir da ideia. Usa o OpenCode e aparece quando o Studio encontra `opencode.exe` no `PATH`. A lista de modelos fica em [diretor.py](backend/criacoes/diretor.py). Disponibilidade e cotas dependem do provedor, que pode recusar o uso gratuito fora do próprio OpenCode.
-- **Escrever com Gemini** usa a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
+- **Escrever com Gemini** usa a chave salva em **Canal dark** ou a variável de ambiente `GEMINI_API_KEY`. A geração envia o contexto do roteiro ao serviço e pode consumir a cota da conta.
 
 Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela bandeja e abra novamente. Evite incluir informações privadas nos textos enviados a serviços externos.
 
@@ -132,8 +177,10 @@ Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela ban
 
 1. Vincule suas redes no [painel de canais do Buffer](https://account.buffer.com/channels).
 2. Gere uma chave seguindo o [guia de autenticação do Buffer](https://developers.buffer.com/guides/authentication.html).
-3. Abra **Contas**, informe a chave e atualize os canais.
+3. Abra **Ajustes › Contas**, informe a chave e busque os canais. Para usar mais de uma conta do Buffer, clique em **Adicionar outra conta** e repita com a chave dela.
 4. Associe cada combinação de nicho e rede ao canal correto. Confira os destinos de Chill Entretenimento, Clube dos blocos e Novela de frutas antes do primeiro envio.
+
+Cada vídeo é enviado com a chave da conta dona do canal. **Atualizar canais** consulta todas as contas; se uma falhar, os canais dela continuam como estavam. Remover uma conta apaga só a chave, os canais e os vínculos deste PC: o que já está agendado no Buffer continua lá.
 
 Redes aceitas: TikTok, YouTube Shorts, Instagram Reels, Facebook Reels, Threads, X, LinkedIn, Pinterest, Bluesky, Mastodon e Substack. No Pinterest, cada board aparece como um destino. Google Business e Start Page não recebem vídeo pelo Buffer.
 
@@ -141,13 +188,13 @@ Redes aceitas: TikTok, YouTube Shorts, Instagram Reels, Facebook Reels, Threads,
 
 **Preparar publicação** cria uma cópia do MP4 e rascunhos separados para YouTube, TikTok e as demais redes com canal escolhido no nicho. Essa etapa ainda não envia o vídeo ao Buffer.
 
-Em **Publicar**, revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
+Em **Publicar**, cada vídeo é uma linha com o estado em cada rede. Clique para abrir e revise a prévia, canal, título, descrição, hashtags, classificação infantil e indicação de uso de IA. Escolha a data e a hora. Em lote, confira a lista completa de horários e destinos antes de confirmar.
 
 | Regra do Studio | Limite |
 | --- | --- |
 | Mídia para envio | MP4 de até 100 MB |
 | Título | 1 a 100 caracteres |
-| Texto | Até 2.000 caracteres, ou menos conforme a rede: X 280, Bluesky 300, Threads, Pinterest e Mastodon 500 |
+| Texto | Até 5.000 caracteres, ou menos conforme a rede: X 280, Bluesky 300, Threads, Pinterest e Mastodon 500 |
 | Horário | Mais de 2 minutos no futuro, em horário de Brasília, UTC−3 |
 
 **Confirmar o agendamento envia a mídia ao Buffer naquele momento.** Após o aceite, o Buffer executa a publicação no horário escolhido. Você pode fechar o Studio. Confira o resultado final no painel do Buffer.
@@ -157,8 +204,17 @@ Em **Publicar**, revise a prévia, canal, título, descrição, hashtags, classi
 | Rascunho | Revise e edite o conteúdo. |
 | Enviando | Aguarde a resposta e evite repetir o envio. |
 | Agendado | O Buffer aceitou o agendamento. Confira lá para alterar ou cancelar. |
+| Publicado | Você registrou o envio manual de um vídeo longo. |
 | Conferir | A resposta foi inconclusiva. Verifique a fila no Buffer antes de tentar novamente. |
 | Falha | Revise a mídia, a configuração e os limites da conta antes de repetir. |
+
+### Vídeo longo, vínculo e desempenho
+
+O Buffer [publica só Shorts no YouTube](https://support.buffer.com/articles/troubleshooting-video-uploads-in-buffer-LK0CldlFNB): em pé e com até cerca de 3 minutos (consulta em dezembro de 2026). Por isso o documentário vira um rascunho **YouTube · vídeo longo**, que nunca é enviado ao Buffer. Baixe o pacote com vídeo, texto e miniatura, programe no YouTube Studio e registre o link e o horário no rascunho.
+
+Cada corte do documentário guarda o vídeo completo de origem. A [API do YouTube](https://developers.google.com/youtube/v3/docs/videos) não tem campo para vídeo relacionado, então a associação é feita no [YouTube Studio](https://support.google.com/youtube/answer/14075157) e fica pendente até você confirmar em **Publicar**.
+
+Em **Desempenho**, registre visualizações, duração média, retenção e conversões de 24 horas e 7 dias. Campo vazio é dado que a rede não informou; zero é zero. **Buscar no Buffer** preenche o que ele tiver, só perto do fim de cada janela, porque ele informa apenas o total do momento. **Comparar documentários e cortes** junta tudo por projeto e rede.
 
 ### Publicador por linha de comando
 
@@ -172,7 +228,7 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 
 ## Dados e backup
 
-**Meus vídeos** é a tela inicial e separa **Todos**, **Cortes** e **Episódios**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente.
+**Meus vídeos** é a tela inicial e separa **Todos**, **Cortes** e **Episódios**. Use a busca e a estrela para encontrar ou fixar projetos. A Lixeira permite restaurar itens e apagar arquivos definitivamente. Para mexer em vários de uma vez, marque as caixas em **Meus vídeos**, **Publicar** ou **Lixeira**. Só o que está marcado e visível na tela é afetado.
 
 - Excluir um vídeo move o MP4 e a legenda associada para a lixeira. Excluir um projeto move a pasta inteira, incluindo a cópia local da fonte quando houver.
 - Excluir um rascunho afeta aquele destino. Outra cópia da mídia pode continuar na fila ou na biblioteca.
@@ -187,7 +243,10 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 | `lixeira/` | Itens recuperáveis e metadados de restauração |
 | `studio.sqlite3` | Catálogo de projetos e documentos sincronizados com os arquivos locais |
 | `canais.json` e `contas.json` | Mapeamentos da interface e configuração do publicador independente |
-| `buffer.dpapi` | Chave local do Buffer protegida pelo Windows para o perfil de origem |
+| `buffer.dpapi` | Chaves das contas do Buffer protegidas pelo Windows para o perfil de origem |
+| `gemini.dpapi` | Chave do Gemini protegida pelo Windows para o perfil de origem |
+| `dark.json` | Skills próprias e histórico de temas do Canal dark |
+| `dark/` | Roteiros salvos, gastos de roteiros ainda sem projeto e prévias de animação |
 
 Para fazer backup, aguarde os trabalhos terminarem, escolha **Sair** na bandeja e copie os diretórios e arquivos da tabela para um local protegido. Preserve os JSONs junto com os bancos. Em outro perfil do Windows, prepare-se para reconectar a conta do Buffer. Favoritos e preferências visuais usam o armazenamento local do WebView2.
 
@@ -220,6 +279,7 @@ O motor Python inicia sob demanda. A cada 15 segundos o desktop verifica se pass
 | [backend/desktop](backend/desktop/) | Transporte, transferências e instalação dos pacotes |
 | [backend/studio.py](backend/studio.py), [backend/cortes](backend/cortes/) e [clipsmith](clipsmith/) | Aplicação Flask, projetos, parâmetros e execução dos cortes |
 | [backend/criacoes](backend/criacoes/) e [motor](motor/) | Planejamento, montagem, animação e vozes |
+| [backend/dark](backend/dark/) | Canal dark: skills, pesquisa, imagens, trilha e montagem |
 | [backend/publicacao](backend/publicacao/) | Agenda e envio ao Buffer |
 | [backend/biblioteca](backend/biblioteca/) | Catálogo SQLite e lixeira |
 | [backend/web](backend/web/) e [legado](legado/) | Modo navegador, interface HTML e renderizador 2D anteriores ao desktop |
@@ -257,7 +317,7 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_buffer_contas tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao tests.test_dark tests.test_documentario
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
@@ -267,6 +327,7 @@ node tests/test_componentes.mjs
 .\.venv\Scripts\python.exe -m tests.test_biblioteca
 .\.venv\Scripts\python.exe -m tests.test_react
 .\.venv\Scripts\python.exe -m tests.test_painel
+.\.venv\Scripts\python.exe -m tests.test_documentario_ui
 .\scripts\test-native.ps1
 ```
 

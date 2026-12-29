@@ -5,16 +5,19 @@ import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import {ask} from '../../components/Confirmation'
 import {api} from '../../lib/native'
-import { Link } from '@tanstack/react-router'
+import { discardMany } from '../../lib/api'
+import { Link, useLocation } from '@tanstack/react-router'
 import {Media} from '../../components/Media'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarClock, Clock, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, Clock, RefreshCw, Save, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Choice } from '../../components/Choice'
+import { SelectAll } from '../../components/SelectAll'
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import './agenda.css'
 import {
   AlertDialog,
@@ -27,25 +30,20 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/alert-dialog'
 import { SchedulePicker } from './SchedulePicker'
+import { Comparacao, Desempenho, EnvioManual, Vinculo, type Acompanhado } from './Acompanhar'
 import { legenda, marcaIA, REDES, RedeIcone, temTitulo, TODAS, type Rede } from './redes'
 
 type Nicho = 'chill' | 'animacoes' | 'novelas'
 type Situacao = 'draft' | 'sent' | 'error'
 
-interface Item {
-  id: string
-  rede: Rede
+interface Item extends Acompanhado {
   arquivo: string
   nicho: Nicho
-  titulo: string
   texto: string
-  quando: string
   ia: boolean
   infantil: boolean
-  status?: string | null
   aprovado?: boolean | null
   destino?: string | null
-  bufferId?: string | null
   tagsAuto?: boolean | null
   tagsGeridas?: string[] | null
 }
@@ -112,7 +110,7 @@ const TAGS_POR_NICHO: Record<Nicho, string[]> = {
 const esquema = z.object({
   nicho: z.enum(['chill', 'animacoes', 'novelas']),
   titulo: z.string().refine((s) => s.trim().length > 0, 'Informe um título.'),
-  texto: z.string().max(2000, 'Reduza a descrição e as hashtags a 2.000 caracteres.'),
+  texto: z.string().max(5000, 'Reduza a descrição e as hashtags a 5.000 caracteres.'),
   quando: z.string(),
   ia: z.boolean(),
   infantil: z.boolean(),
@@ -140,7 +138,7 @@ function brasilia(horas = 1) {
   return new Date(Date.now() + (horas - 3) * 3600000).toISOString().slice(0, 16)
 }
 
-function tagsChill(texto: string, rede: Rede) {
+function tagsChill(texto: string, rede: Rede, longo: boolean) {
   const assunto = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[_-]+/g, ' ')
   const regras: [RegExp, string][] = [
     [
@@ -176,12 +174,12 @@ function tagsChill(texto: string, rede: Rede) {
   const tags = achadas.length
     ? [...new Set([...achadas.map((t) => '#' + t), '#viral'])]
     : TAGS_POR_NICHO.chill
-  if (rede === 'youtube') return [...tags.slice(0, 4), '#Shorts']
+  if (rede === 'youtube' && !longo) return [...tags.slice(0, 4), '#Shorts']
   return tags.slice(0, REDES[rede].limite <= 500 ? 2 : 5)
 }
 
 /** Troca só as hashtags geridas pelo app; as digitadas pelo usuário ficam intactas. */
-function aplicarTags(c: Campos, rede: Rede): Pick<Campos, 'texto' | 'tagsGeridas'> {
+function aplicarTags(c: Campos, rede: Rede, longo: boolean): Pick<Campos, 'texto' | 'tagsGeridas'> {
   const antigas = new Set(c.tagsGeridas)
   const corpo = c.texto
     .replace(/(^|\s)(#[\p{L}\p{N}_]+)/gu, (tudo: string, _espaco: string, tag: string) =>
@@ -191,10 +189,10 @@ function aplicarTags(c: Campos, rede: Rede): Pick<Campos, 'texto' | 'tagsGeridas
   const usadas = new Set((corpo.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((t) => t.toLowerCase()))
   const padrao =
     c.nicho === 'chill'
-      ? tagsChill(`${c.titulo} ${corpo}`, rede)
+      ? tagsChill(`${c.titulo} ${corpo}`, rede, longo)
       : REDES[rede].limite <= 500
         ? TAGS_POR_NICHO[c.nicho].slice(0, 2)
-        : [...TAGS_POR_NICHO[c.nicho], ...(rede === 'youtube' ? ['#Shorts'] : rede === 'tiktok' ? ['#ParaVoce'] : [])]
+        : [...TAGS_POR_NICHO[c.nicho], ...(rede === 'youtube' && !longo ? ['#Shorts'] : rede === 'tiktok' ? ['#ParaVoce'] : [])]
   const tagsGeridas = c.tagsAuto ? padrao.filter((t) => !usadas.has(t.toLowerCase())) : []
   return { texto: [corpo, tagsGeridas.join(' ')].filter(Boolean).join('\n\n'), tagsGeridas }
 }
@@ -202,10 +200,10 @@ function aplicarTags(c: Campos, rede: Rede): Pick<Campos, 'texto' | 'tagsGeridas
 const excesso = (c: Campos, rede: Rede) => legenda(c.titulo, c.texto, rede).length - REDES[rede].limite
 
 const estaBloqueado = (i: Item) =>
-  ['Agendado', 'Enviando', 'Conferir'].includes(i.status ?? '') || !!i.aprovado
+  ['Agendado', 'Enviando', 'Conferir', 'Publicado'].includes(i.status ?? '') || !!i.aprovado
 
 const situacao = (i: Item): Situacao =>
-  i.status === 'Agendado' ? 'sent' : estaBloqueado(i) || i.status === 'Falha' ? 'error' : 'draft'
+  i.status === 'Agendado' || i.status === 'Publicado' ? 'sent' : estaBloqueado(i) || i.status === 'Falha' ? 'error' : 'draft'
 
 function valoresIniciais(item: Item): Campos {
   const bloqueado = estaBloqueado(item)
@@ -225,7 +223,7 @@ function valoresIniciais(item: Item): Campos {
     !bloqueado &&
     tagsAuto &&
     (item.tagsAuto == null || (item.nicho === 'chill' && tagsGeridas.includes('#CortesBrasil')))
-  return recalcular ? { ...campos, ...aplicarTags(campos, item.rede) } : campos
+  return recalcular ? { ...campos, ...aplicarTags(campos, item.rede, item.formato === 'longo') } : campos
 }
 
 interface CartaoProps {
@@ -257,7 +255,9 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   const infantil = useWatch({ control, name: 'infantil' })
   const [titulo, texto] = useWatch({ control, name: ['titulo', 'texto'] })
   const tamanho = legenda(titulo, texto, item.rede).length
-  const { nome, limite } = REDES[item.rede]
+  const longo = item.formato === 'longo'
+  const limite = REDES[item.rede].limite
+  const nome = longo ? 'YouTube · vídeo longo' : REDES[item.rede].nome
   const textoNoFoco = useRef('')
 
   // Dados novos do servidor não apagam edições ainda não salvas.
@@ -271,7 +271,8 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   const canal = agenda.channels.find(
     (c) => c.id === agenda.map[`${nicho}-${item.rede}`] && c.service === item.rede,
   )
-  const conectado = !!canal && agenda.connected
+  // Vídeo longo não passa pelo Buffer: nunca entra no envio, nem em lote.
+  const conectado = !!canal && agenda.connected && !longo
   useEffect(() => onConexao(item.id, conectado), [onConexao, item.id, conectado])
 
   const gravacao = useMutation({
@@ -292,7 +293,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   const pendente = gravacao.isPending || exclusao.isPending
 
   function atualizarTags() {
-    const r = aplicarTags(getValues(), item.rede)
+    const r = aplicarTags(getValues(), item.rede, longo)
     setValue('texto', r.texto, { shouldDirty: true })
     setValue('tagsGeridas', r.tagsGeridas, { shouldDirty: true })
   }
@@ -419,12 +420,12 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
   }
 
   const estado = situacao(item)
-  const destino = item.destino || canal?.name || 'Sem canal conectado'
+  const destino = item.destino || (longo ? 'Envio pelo YouTube Studio' : canal?.name) || 'Sem canal conectado'
   const dica = bloqueado
     ? item.status === 'Agendado'
       ? 'Alterações posteriores são feitas no Buffer.'
-      : 'Confira a publicação no Buffer.'
-    : conectado
+      : item.status === 'Publicado' ? 'Alterações posteriores são feitas no YouTube Studio.' : 'Confira a publicação no Buffer.'
+    : longo ? 'Salve o rascunho antes de baixar o pacote.' : conectado
       ? 'O envio requer confirmação.'
       : 'Para agendar, conecte esta rede em Contas.'
 
@@ -440,7 +441,8 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
         <Badge variant={estado === 'sent' ? 'success' : estado === 'error' ? 'warning' : 'secondary'}>{item.status || 'Rascunho'}</Badge>
         <span className="destino">
           {destino}
-          {bloqueado && ` · ${item.bufferId || 'Confira o status no Buffer.'}`}
+          {bloqueado && ` · ${item.youtubeId || item.bufferId || 'Confira o status no Buffer.'}`}
+          {item.confirmado && ` · confirmado para ${new Date(item.confirmado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}`}
         </span>
         {!bloqueado && (
           <div className="topo-acoes">
@@ -487,7 +489,7 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
             Descrição e hashtags
             <Textarea
               rows={6}
-              maxLength={2000}
+              maxLength={5000}
               aria-invalid={!!errors.texto}
               onFocus={(e) => {
                 textoNoFoco.current = e.target.value
@@ -553,19 +555,24 @@ function Cartao({ ref, item, agenda, oculto, marcado, onMarcar, onConexao, confi
                 <Save size={16} aria-hidden="true" />
                 Salvar rascunho
               </Button>
-              <Button
-                type="button"
-                disabled={!conectado}
-                onClick={() => void salvar(true)}
-              >
-                <Send size={16} aria-hidden="true" />
-                {gravacao.isPending && gravacao.variables.enviar ? 'Enviando…' : 'Agendar no Buffer'}
-              </Button>
+              {!longo && (
+                <Button
+                  type="button"
+                  disabled={!conectado}
+                  onClick={() => void salvar(true)}
+                >
+                  <Send size={16} aria-hidden="true" />
+                  {gravacao.isPending && gravacao.variables.enviar ? 'Enviando…' : 'Agendar no Buffer'}
+                </Button>
+              )}
             </div>
           )}
           <p className="dica">{dica}</p>
+          {longo && !bloqueado && <EnvioManual item={item} quando={quando} />}
         </div>
       </fieldset>
+      {item.pai && <Vinculo item={item} />}
+      <Desempenho item={item} />
     </article>
   )
 }
@@ -646,6 +653,9 @@ export default function Agenda() {
   const cliente = useQueryClient()
   const { data, error, isFetching, refetch } = useQuery({ queryKey: CHAVE, queryFn: buscarAgenda })
   const [rede, setRede] = useState('')
+  // Vídeo aberto; sem escolha, o que veio de Meus vídeos ou o primeiro da lista.
+  const veio = useLocation({ select: (l) => l.hash })
+  const [escolhido, abrir] = useState<string>()
   const [progresso, setProgresso] = useState('')
   const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set())
   const [conexoes, setConexoes] = useState<Record<string, boolean>>({})
@@ -683,7 +693,6 @@ export default function Agenda() {
   const visiveis = itens.filter((i) => passa(i, rede, progresso))
   const disponiveis = visiveis.filter((i) => !estaBloqueado(i))
   const selecionados = disponiveis.filter((i) => marcados.has(i.id))
-  const todos = disponiveis.length > 0 && selecionados.length === disponiveis.length
 
   function filtrar(r: string, p: string) {
     setRede(r)
@@ -692,11 +701,10 @@ export default function Agenda() {
     setMarcados(new Set(selecionados.filter((i) => passa(i, r, p)).map((i) => i.id)))
   }
 
-  function marcar(id: string, marcado: boolean) {
+  function marcar(ids: string[], marcado: boolean) {
     setMarcados((atual) => {
       const novo = new Set(atual)
-      if (marcado) novo.add(id)
-      else novo.delete(id)
+      for (const id of ids) marcado ? novo.add(id) : novo.delete(id)
       return novo
     })
   }
@@ -738,6 +746,9 @@ export default function Agenda() {
   for (const i of itens) grupos.set(i.arquivo, [...(grupos.get(i.arquivo) ?? []), i])
   grupos.forEach((g) => g.sort((a, b) => a.rede.localeCompare(b.rede)))
 
+  const naTela = [...grupos.keys()].filter((a) => grupos.get(a)!.some((i) => visiveis.includes(i)))
+  const aberto = escolhido ?? (naTela.includes(veio) ? veio : naTela[0])
+
   function copiar(grupo: Item[], de: Rede, campos: ReadonlySet<Copiavel>) {
     const origem = cartoes.current.get(grupo.find((i) => i.rede === de)?.id ?? '')
     const destinos = grupo.filter((i) => i.rede !== de && !estaBloqueado(i))
@@ -751,7 +762,9 @@ export default function Agenda() {
 
   async function agendarSelecionados() {
     const alvos = selecionados.map((i) => cartoes.current.get(i.id))
-    if (!alvos.length || alvos.some((c) => !c?.pronto())) {
+    const falta = alvos.findIndex((c) => !c?.pronto())
+    if (!alvos.length || falta >= 0) {
+      if (falta >= 0) abrir(selecionados[falta].arquivo)
       toast.error('Confira as contas, títulos, tamanho dos textos e horários futuros de todos os selecionados.')
       return
     }
@@ -811,19 +824,14 @@ export default function Agenda() {
           )}
 
           <div className="filtros">
-            <label className="opcao">
-              <Checkbox
-                checked={todos}
-                disabled={!disponiveis.length}
-                ref={(el) => {
-                  if (el) el.indeterminate = selecionados.length > 0 && !todos
-                }}
-                onChange={(e) =>
-                  setMarcados(new Set(e.target.checked ? disponiveis.map((i) => i.id) : []))
-                }
-              />
-              Selecionar todos
-            </label>
+            <Tabs value={progresso || 'todos'} onValueChange={(v) => filtrar(rede, v === 'todos' ? '' : v)}>
+              <TabsList aria-label="Filtrar status">
+                {([['todos', 'Todos'], ['draft', 'Rascunhos'], ['sent', 'Agendados'], ['error', 'Atenção']] as const).map(([v, label]) => {
+                  const n = itens.filter((i) => passa(i, rede, v === 'todos' ? '' : v)).length
+                  return <TabsTrigger key={v} value={v} className="px-3">{label} <small>{n}</small></TabsTrigger>
+                })}
+              </TabsList>
+            </Tabs>
             <Choice
               label="Filtrar rede"
               value={rede}
@@ -836,18 +844,12 @@ export default function Agenda() {
                 })),
               ]}
             />
-            <Choice
-              label="Filtrar status"
-              value={progresso}
-              onValueChange={(v) => filtrar(rede, v)}
-              options={[
-                { value: '', label: 'Todos os status' },
-                { value: 'draft', label: 'Rascunhos' },
-                { value: 'sent', label: 'Agendados' },
-                { value: 'error', label: 'Atenção' },
-              ]}
-            />
           </div>
+          {disponiveis.length > 0 && (
+            <div className="todos">
+              <SelectAll total={disponiveis.length} marked={selecionados.length} onChange={(v) => setMarcados(new Set(v ? disponiveis.map((i) => i.id) : []))} />
+            </div>
+          )}
 
           {selecionados.length > 0 && (
           <form
@@ -861,11 +863,7 @@ export default function Agenda() {
           >
             <div className="linha">
               <h2>Agendar vários de uma vez</h2>
-              <p className="resumo" aria-live="polite">
-                {ocupado
-                  ? 'Processando…'
-                  : `${selecionados.length} de ${disponiveis.length} selecionados`}
-              </p>
+              <p className="resumo" aria-live="polite">{ocupado && 'Processando…'}</p>
             </div>
             <SchedulePicker
               label="Primeiro horário"
@@ -897,21 +895,61 @@ export default function Agenda() {
               <span>
                 Distribuir horários só preenche os rascunhos, com o mesmo horário em todas as redes. Nada é enviado.
               </span>
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() =>
+                  void discardMany(
+                    selecionados.map((i) => '/excluir/rascunho/' + encodeURIComponent(i.id)),
+                    `Mover ${selecionados.length === 1 ? '1 rascunho' : selecionados.length + ' rascunhos'} para a lixeira? Alterações não salvas nesses rascunhos serão perdidas.`,
+                  )
+                }
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                Excluir selecionados
+              </Button>
             </footer>
           </form>
           )}
 
           <div className="lista">
             {/* Itens filtrados continuam montados para não perder edições. */}
-            {[...grupos].map(([arquivo, grupo]) => (
-              <div key={arquivo} className="grupo" hidden={!grupo.some((i) => visiveis.includes(i))}>
+            {[...grupos].map(([arquivo, grupo]) => {
+              const livres = grupo.filter((i) => disponiveis.includes(i))
+              const marcadosAqui = livres.filter((i) => selecionados.includes(i)).length
+              return (
+              <section key={arquivo} className="grupo" data-aberto={arquivo === aberto} hidden={!naTela.includes(arquivo)}>
+                <header>
+                  <Checkbox
+                    aria-label={'Selecionar vídeo ' + grupo[0].titulo}
+                    checked={livres.length > 0 && marcadosAqui === livres.length}
+                    disabled={!livres.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = marcadosAqui > 0 && marcadosAqui < livres.length
+                    }}
+                    onChange={(e) => marcar(livres.map((i) => i.id), e.target.checked)}
+                  />
+                  <Button type="button" variant="ghost" className="abrir" aria-expanded={arquivo === aberto} onClick={() => abrir(arquivo === aberto ? '' : arquivo)}>
+                    <strong>{grupo[0].titulo || 'Sem título'}</strong>
+                    <span className="redes">
+                      {grupo.map((i) => (
+                        <span key={i.id} data-situacao={situacao(i)} title={`${REDES[i.rede].nome}: ${i.status || 'Rascunho'}`}>
+                          <RedeIcone rede={i.rede} /> {i.status || 'Rascunho'}
+                          {i.quando && ' · ' + i.quando.slice(8, 10) + '/' + i.quando.slice(5, 7) + ' ' + i.quando.slice(11, 16)}
+                        </span>
+                      ))}
+                    </span>
+                    <ChevronDown aria-hidden="true" />
+                  </Button>
+                </header>
                 <Media
-                  controls
+                  controls={arquivo === aberto}
                   playsInline
                   preload="metadata"
                   src={`/previa/${encodeURIComponent(grupo[0].id)}#t=0.2`}
                   aria-label={`Prévia de ${grupo[0].titulo}`}
                 />
+                <div className="versoes" hidden={arquivo !== aberto}>
                 {new Set(grupo.map((i) => i.rede)).size > 1 && (
                   <Copiar
                     redes={grupo.map((i) => i.rede)}
@@ -931,15 +969,18 @@ export default function Agenda() {
                     agenda={data}
                     oculto={!visiveis.includes(item)}
                     marcado={selecionados.includes(item)}
-                    onMarcar={(m) => marcar(item.id, m)}
+                    onMarcar={(m) => marcar([item.id], m)}
                     onConexao={informarConexao}
                     confirmar={confirmar}
                   />
                 ))}
-              </div>
-            ))}
+                </div>
+              </section>
+              )
+            })}
             {!visiveis.length && <div className="vazio">Nenhuma publicação com esses filtros.</div>}
           </div>
+          <Comparacao itens={itens} />
         </>
       )}
       {revisao && <Conferencia revisao={revisao} fechar={revisao.resolver} />}

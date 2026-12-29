@@ -1,4 +1,4 @@
-"""Diálogo rápido: só as falas, com duplas prontas no mesmo palco 2D de Com roteiro."""
+"""Diálogo rápido: só as falas, com duplas prontas no mesmo palco de Com roteiro."""
 import re
 from backend.criacoes import visual
 
@@ -9,6 +9,7 @@ DUPLAS={
  'floresta':(('Nina','coelha branca, vestido rosa, óculos'),('Rui','raposa laranja, camisa verde, cachecol amarelo')),
  'espaco':(('Zuri','alien verde, robe roxo'),('Pino','robô azul, antenas amarelas, gravata vermelha')),
 }
+VISUAIS=('2d','roblox','minecraft')
 LUGARES={'dia':'parque de dia','floresta':'floresta','noite':'cidade à noite','praia':'praia','cidade':'cidade de dia'}
 PISTAS=(('praia',r'praia|mar|oceano|areia|ondas?|litoral'),('floresta',r'florestas?|selva|arvores?|bosque'),
  ('noite',r'noites?|escuro|lua|madrugada'),('cidade',r'cidades?|ruas?|predios?|avenida|bairro|praca'),('dia',r'dia|manha|sol|amanhecer'))

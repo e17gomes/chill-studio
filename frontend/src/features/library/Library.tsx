@@ -1,20 +1,23 @@
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { Checkbox } from '../../components/ui/checkbox'
+import { SelectAll } from '../../components/SelectAll'
 import {ask} from '../../components/Confirmation'
 import {ProjectIcon} from './ProjectIcon'
 import {native} from '../../lib/native'
 import {Media} from '../../components/Media'
-import { ArrowLeft, Captions, Check, Clapperboard, Image as ImageIcon, Scissors, Search, Star, X } from 'lucide-react'
+import { ArrowLeft, Captions, Check, Clapperboard, Image as ImageIcon, Moon, Scissors, Search, Star, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { Download, Trash2, CalendarPlus, RotateCcw, LoaderCircle } from 'lucide-react'
-import { api, client, discard, error, path, restore, update, type Project, type Waste } from '../../lib/api'
+import { api, batch, client, discard, discardMany, error, path, restore, restoreMany, update, type Project, type Waste } from '../../lib/api'
 import { toast } from 'sonner'
 import { Badge } from '../../components/ui/badge'
 import { finished, projectsQuery } from './useProjects'
 import { CaptionEditor } from './CaptionEditor'
 import { CoverEditor } from './CoverEditor'
+import { DarkProject } from './DarkProject'
 import { ReviewProject } from '../cuts/ReviewProject'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 
@@ -28,8 +31,9 @@ const tones: Record<string, string> = {
 }
 const cutSteps=[['download','Baixando'],['loudness','Analisando áudio'],['transcribe','Transcrevendo'],['signals','Escolhendo trechos'],['render','Renderizando'],['qa','Verificando']]
 const creationSteps=[['Carregando vozes','Preparando falas'],['Renderizando em 3D','Renderizando animação'],['Adicionando legendas','Sincronizando legendas']]
+const darkSteps=[['Escrevendo roteiro','Roteiro'],['Gravando narração','Narração'],['Buscando imagens','Imagens'],['Montando plano','Montagem'],['Adicionando legendas','Legendas e trilha']]
 function progress(p: Project) {
-  const sequence = p.tipo === 'criacao' ? creationSteps : cutSteps
+  const sequence = p.tipo !== 'criacao' ? cutSteps : p.dark ? darkSteps : creationSteps
   const found = p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
   const at = sequence.findIndex(([key]) => (p.tipo === 'criacao' ? p.estado.includes(key) : found?.[1] === key))
   return {
@@ -41,6 +45,8 @@ function progress(p: Project) {
 }
 function ProgressChecklist({ project: p }: { project: Project }) {
   const { sequence, active, percent } = progress(p)
+  // Refazer uma cena ou montar um corte é um passo só.
+  if (p.dark && /^(Refazendo|Montando corte)/.test(p.estado)) return <p>{p.estado}</p>
   return (
     <ol className="processChecklist" aria-label={'Etapas: ' + p.estado}>
       {sequence.map(([key, label], i) => (
@@ -65,7 +71,8 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
       await api('/fila/' + src, {})
       await client.invalidateQueries({ queryKey: ['agenda'] })
       toast.success('Confira o texto e o horário antes de agendar.')
-      await go({ to: '/agenda' })
+      // Publicar abre já neste vídeo: é o nome que o Studio dá à cópia na fila.
+      await go({ to: '/agenda', hash: p.id + '-' + name.replace(/\.[^.]+$/, '').slice(0, 48) + '.mp4' })
     } catch (e) {
       error(e)
     } finally {
@@ -74,7 +81,8 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
   }
   return (
     <div className="clip panel">
-      <Media src={'/video/' + src + '#t=0.2'} controls preload="metadata" playsInline />
+      <Media src={'/video/' + src + '#t=0.2'} controls preload="metadata" playsInline
+        onLoadedMetadata={(e) => { const v = e.currentTarget; v.closest<HTMLElement>('.clip')!.dataset.wide = String(v.videoWidth > v.videoHeight) }} />
       <div className="flex flex-col items-start gap-3 min-w-0">
         <h3>{copy?.titulo || name}</h3>
         <p>{copy?.texto}</p>
@@ -84,17 +92,17 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
             Preparar publicação
           </Button>
           {p.tipo === 'corte' && (
-            <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('legendas')}>
+            <Button variant="ghost" aria-haspopup="dialog" onClick={() => edit('legendas')}>
               <Captions />
               Editar legendas
             </Button>
           )}
-          <Button variant="secondary" aria-haspopup="dialog" onClick={() => edit('capa')}>
+          <Button variant="ghost" aria-haspopup="dialog" onClick={() => edit('capa')}>
             <ImageIcon />
             Editar capa
           </Button>
           <Button
-            variant="secondary" size="icon"
+            variant="ghost" size="icon"
             onClick={()=>native<string>({route:'/video/'+src,download:true}).then(name=>toast.success(name+' salvo em Downloads')).catch(error)}
             aria-label="Baixar MP4"
             title="Baixar MP4"
@@ -140,12 +148,25 @@ function Clips({ project }: { project: Project }) {
   )
 }
 
-function Card({ project: p, fav, pin }: { project: Project; fav: boolean; pin: () => void }) {
+type Mark = { on: boolean; set: (on: boolean) => void }
+/** Marcados por id. Quem usa filtra pelo que está na tela, para nunca apagar algo escondido. */
+function useMarks() {
+  const [ids, setIds] = useState<ReadonlySet<string>>(new Set())
+  const set = (list: string[], on: boolean) =>
+    setIds((now) => {
+      const next = new Set(now)
+      for (const id of list) on ? next.add(id) : next.delete(id)
+      return next
+    })
+  return { ids, set }
+}
+
+function Card({ project: p, fav, pin, mark }: { project: Project; fav: boolean; pin: () => void; mark: Mark }) {
   const go = useNavigate()
   const done = finished.includes(p.estado)
   const stage = progress(p)
   return (
-    <div className="folderRow" data-error={p.estado === 'Erro'} data-type={p.tipo}>
+    <div className="folderRow" data-error={p.estado === 'Erro'} data-type={p.tipo} data-marked={mark.on}>
       <button className="folderOpen" aria-label={'Abrir projeto ' + p.nome} onClick={() => void go({ to: '/', hash: p.id })}>
         <span className="folderThumb">
           {p.clips[0] ? (
@@ -171,6 +192,11 @@ function Card({ project: p, fav, pin }: { project: Project; fav: boolean; pin: (
           {done && p.estado !== 'Pronto' && <Badge variant={badges[tones[p.estado]] ?? 'secondary'}>{p.estado}</Badge>}
         </span>
       </button>
+      {done && (
+        <label className="mark">
+          <Checkbox aria-label={'Selecionar ' + p.nome} checked={mark.on} onChange={(e) => mark.set(e.target.checked)} />
+        </label>
+      )}
       <Button
         variant="secondary" size="icon-sm" className="pin"
         aria-label={(fav ? 'Desafixar ' : 'Fixar ') + p.nome}
@@ -215,7 +241,12 @@ function OpenProject({ project: p }: { project: Project }) {
           </Button>
         )}
       </div>
-      {p.estado === 'Pronto' ? (
+      {p.dark && done ? (
+        <>
+          {p.msg && <p>{p.msg}</p>}
+          <DarkProject key={p.estado} project={p}>{p.clips.length > 0 && <Clips project={p} />}</DarkProject>
+        </>
+      ) : p.estado === 'Pronto' ? (
         <>
           {p.tipo === 'criacao' && p.msg && <p>{p.msg}</p>}
           <Clips project={p} />
@@ -236,6 +267,10 @@ function OpenProject({ project: p }: { project: Project }) {
   )
 }
 
+/** Nomes para conferir antes de apagar; a lista longa é resumida. */
+const listed = (items: { nome: string }[]) =>
+  items.slice(0, 8).map((x) => '• ' + x.nome).join('\n') + (items.length > 8 ? `\n• e mais ${items.length - 8}` : '')
+
 const page = 24
 export function Library() {
   const [tab, setTab] = useState('todos')
@@ -244,6 +279,7 @@ export function Library() {
   const selected = useLocation({ select: (l) => l.hash })
   const [search, find] = useState('')
   const [shown, show] = useState(page)
+  const marks = useMarks()
   const [stars, setStars] = useState<string[]>(() => {
     try {
       const x = JSON.parse(localStorage.getItem('chill.favorites') || '[]')
@@ -266,21 +302,12 @@ export function Library() {
       ),
     )
     .sort((a, b) => Number(stars.includes(b.id)) - Number(stars.includes(a.id)))
+  const onScreen = results.slice(0, shown)
+  const free = onScreen.filter((p) => finished.includes(p.estado))
+  const marked = free.filter((p) => marks.ids.has(p.id))
   return (
-    <div className="shelf">
-      <div className="line flex-wrap">
-        <h1>Meus vídeos</h1>
-        {!!data?.length && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" asChild>
-              <Link to="/cortes"><Scissors /> Cortar vídeo</Link>
-            </Button>
-            <Button variant="secondary" asChild>
-              <Link to="/criacoes"><Clapperboard /> Criar episódio</Link>
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="shelf" data-picking={marked.length > 0}>
+      <h1>Meus vídeos</h1>
       {isError && <p role="alert">Não foi possível consultar seus vídeos.</p>}
       {!data && !isError && (
         <p role="status" className="flex items-center gap-2">
@@ -296,6 +323,11 @@ export function Library() {
               <Scissors />
               <h2>Cortar um vídeo longo</h2>
               <p>Envie um arquivo ou um link do YouTube. O Studio acha os melhores trechos e entrega com legenda.</p>
+            </Link>
+            <Link to="/dark" className="panel">
+              <Moon />
+              <h2>Fazer um vídeo narrado</h2>
+              <p>Escolha o canal e o tema. O Studio pesquisa, narra e monta, de 30 segundos a um documentário.</p>
             </Link>
             <Link to="/criacoes" className="panel">
               <Clapperboard />
@@ -334,14 +366,33 @@ export function Library() {
           {!results.length && (
             <p>{search ? 'Nenhum vídeo com esse nome.' : tab === 'corte' ? 'Nenhum corte por enquanto.' : 'Nenhum episódio por enquanto.'}</p>
           )}
+          {free.length > 0 && (
+            <div className="batchBar quiet" data-active={marked.length > 0}>
+              <SelectAll total={free.length} marked={marked.length} onChange={(on) => marks.set(free.map((p) => p.id), on)} />
+              {marked.length > 0 && (
+                <Button
+                  variant="danger"
+                  onClick={() =>
+                    discardMany(
+                      marked.map((p) => '/excluir/projeto/' + p.id),
+                      `Mover ${marked.length === 1 ? '1 projeto' : marked.length + ' projetos'} com todos os vídeos e arquivos de trabalho para a lixeira?\n\n${listed(marked)}`,
+                    )
+                  }
+                >
+                  <Trash2 /> Excluir selecionados
+                </Button>
+              )}
+            </div>
+          )}
           <div className="folderList">
-            {results.slice(0, shown).map((p) => {
+            {onScreen.map((p) => {
               const fav = stars.includes(p.id)
               return (
                 <Card
                   key={p.id}
                   project={p}
                   fav={fav}
+                  mark={{ on: marked.includes(p), set: (on) => marks.set([p.id], on) }}
                   pin={() => {
                     const next = fav ? stars.filter((id) => id !== p.id) : [p.id, ...stars]
                     setStars(next)
@@ -367,6 +418,14 @@ export function Trash() {
     queryKey: ['lixeira'],
     queryFn: () => api<Waste[]>('/api/lixeira'),
   })
+  const marks = useMarks()
+  const marked = (data ?? []).filter((x) => marks.ids.has(x.id))
+  async function purgeMany() {
+    const n = marked.length === 1 ? '1 item' : marked.length + ' itens'
+    if (!(await ask(`Apagar definitivamente ${n}? Esta ação não pode ser desfeita.\n\n${listed(marked)}`, 'Apagar definitivamente'))) return
+    const done = await batch(marked, (x) => api('/apagar/' + x.id, { confirmar: x.id }))
+    if (done.length) toast.success(done.length === 1 ? '1 item apagado definitivamente.' : done.length + ' itens apagados definitivamente.')
+  }
   async function purge(x: Waste) {
     if (!(await ask('Apagar definitivamente “' + x.nome + '”? Esta ação não pode ser desfeita.','Apagar definitivamente'))) return
     try {
@@ -390,9 +449,26 @@ export function Trash() {
           Lixeira vazia
         </div>
       )}
+      {!!data?.length && (
+        <div className="batchBar mb-4" data-active={marked.length > 0}>
+          <SelectAll total={data.length} marked={marked.length} onChange={(on) => marks.set(data.map((x) => x.id), on)} />
+          {marked.length > 0 && (
+            <span className="flex flex-wrap gap-2">
+              {/* Um vídeo só volta depois do projeto dele. */}
+              <Button variant="secondary" onClick={() => restoreMany([...marked].sort((a, b) => Number(b.tipo === 'Projeto') - Number(a.tipo === 'Projeto')).map((x) => x.id))}>
+                <RotateCcw /> Restaurar selecionados
+              </Button>
+              <Button variant="danger" onClick={purgeMany}>
+                <Trash2 /> Apagar selecionados
+              </Button>
+            </span>
+          )}
+        </div>
+      )}
       {data?.map((x) => (
         <article className="panel line mb-3 flex-wrap" key={x.id}>
-          <div className="min-w-0">
+          <Checkbox aria-label={'Selecionar ' + x.nome} checked={marks.ids.has(x.id)} onChange={(e) => marks.set([x.id], e.target.checked)} />
+          <div className="mr-auto min-w-0">
             <small>
               {x.tipo} · {new Date(x.data).toLocaleString('pt-BR')}
             </small>

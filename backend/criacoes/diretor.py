@@ -4,8 +4,9 @@ import base64, tempfile, shutil, traceback
 from pathlib import Path
 from flask import request, abort, send_file
 from backend.biblioteca.catalog import Catalog
-from backend.criacoes import palco, visual, gabarito, ia
+from backend.criacoes import palco, visual, gabarito, ia, narracao
 from backend.criacoes.palco import captions
+from backend.dark import gemini
 
 FREE_MODELS={
     'deepseek-v4.1-flash-free':'DeepSeek V4.1 Flash Free',
@@ -99,7 +100,7 @@ def assemble(p,media,scenes,subs):
 def montar_palco(j):
     """Valida elenco e cenas e devolve tudo resolvido para o palco."""
     actors,scenes=j.get('actors'),j.get('scenes')
-    if j.get('visual') not in (None,'2d','3d'):abort(400)
+    if j.get('visual') not in (None,*visual.VISUAIS):abort(400)
     if not isinstance(actors,list) or not 1<=len(actors)<=20 or not isinstance(scenes,list) or not 1<=len(scenes)<=100:abort(400)
     def text(v,limit):return v is None or isinstance(v,str) and len(v)<=limit
     for a in actors:
@@ -107,12 +108,13 @@ def montar_palco(j):
     for s in scenes:
         if not isinstance(s,dict) or s.get('seconds') not in (None,0,4,6,8) or not isinstance(s.get('cast') or [],list):abort(400)
         if not (text(s.get('action'),1000) and text(s.get('line'),300) and text(s.get('place'),500)):abort(400)
-        if not all(text(s.get(k),500) for k in ('who','camera','move','mood')):abort(400)
+        if not all(text(s.get(k),500) for k in ('who','camera','move','mood')) or not narracao.valida(s.get('audio')):abort(400)
     places,resolved=visual.resolver(actors,scenes)
     cast=[]
     for a in actors:cast.append(visual.personagem(a,[c['voz'] for c in cast]))
     for s in resolved:
-        voice=cast[s['who']] if s['who']>=0 else dict(voz='M2',tom=1)
+        owner=max(s['who'],s['narra'])
+        voice=cast[owner] if owner>=0 else dict(voz='M2',tom=1)
         s.update(voz=voice['voz'],tom=voice['tom'])
     return cast,places,resolved
 
@@ -131,7 +133,7 @@ def install(app,base,pool):
     def director():
         with lock:
             data=read()
-            if request.method=='GET':return dict(**data,gemini=bool(os.getenv('GEMINI_API_KEY')),opencode=FREE_MODELS if OPEN_CODE else {},
+            if request.method=='GET':return dict(**data,gemini=bool(gemini.chave(base)),opencode=FREE_MODELS if OPEN_CODE else {},
                 vocabulario=dict(lugares=list(visual.LUGARES),especies=list(visual.ESPECIES)))
             if len(request.get_data())>4000000:abort(413)
             j=request.get_json()
@@ -142,6 +144,7 @@ def install(app,base,pool):
             return dict(version=data['version'])
 
     ia.install(app,base)
+    narracao.install(app,media)
 
     @app.get('/api/diretor/gabarito')
     def template():return dict(texto=gabarito.texto())
@@ -153,8 +156,8 @@ def install(app,base,pool):
         if not isinstance(prompt,str) or not 0<len(prompt)<=16000:abort(400)
         if j.get('provider')=='opencode':return opencode_script(j.get('model'),prompt)
         if j.get('provider','gemini')!='gemini':abort(400)
-        key=os.getenv('GEMINI_API_KEY')
-        if not key:return {'error':'Configure GEMINI_API_KEY e reinicie o Studio.'},400
+        key=gemini.chave(base)
+        if not key:return {'error':'Informe a chave do Gemini em Canal dark.'},400
         payload=dict(contents=[dict(parts=[dict(text=prompt)])],generationConfig=dict(responseMimeType='application/json'))
         req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
             data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':key})
@@ -175,10 +178,10 @@ def install(app,base,pool):
                 'sem inventar lugares quando a fala não dá pista; nesses casos mantenha o cenário anterior. '
                 'Comece em dia. Falas: '+json.dumps(lines,ensure_ascii=False))
         provider=j.get('provider','opencode')
-        if provider=='gemini' and os.getenv('GEMINI_API_KEY'):
+        if provider=='gemini' and gemini.chave(base):
             payload=dict(contents=[dict(parts=[dict(text=prompt)])],generationConfig=dict(responseMimeType='application/json'))
             req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
-                data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
+                data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':gemini.chave(base)})
             try:
                 with urllib.request.urlopen(req,timeout=45) as r: raw=json.load(r)['candidates'][0]['content']['parts'][0]['text']
             except Exception:return {'error':'Gemini indisponível para analisar os cenários.'},502
@@ -208,10 +211,17 @@ def install(app,base,pool):
         if type(n) is not int or not 0<=n<len(scenes):abort(400)
         s=scenes[n]
         # Um instante no meio da cena, com a boca aberta de quem fala.
-        s.update(inicio=0,fim=4,start=0,end=4 if s['line'] else 0,quadro=2.1,cues=[dict(start=0,end=4,value='D')] if s['line'] else [])
+        s.update(inicio=0,fim=4,start=0,end=4 if s['line'] or s['audio'] else 0,quadro=2.1,cues=[dict(start=0,end=4,value='D')] if s['line'] or s['audio'] else [])
         image=imagem(cast,places,s,j.get('visual'))
         if not image:return {'error':'O palco 3D não respondeu. Confira o módulo Animação.'},502
-        return dict(image=image,lido=visual.resumo_cena(places,s,j['actors']))
+        raw=j['scenes'][n];names=[a.get('name') for a in j['actors']]
+        return dict(image=image,lido=visual.resumo_cena(places,s,j['actors']),ignorado=visual.ignorado(raw.get('place'))+visual.ignorado(raw.get('action'),names,True))
+
+    @app.post('/api/diretor/avisos')
+    def warnings():
+        j=request.get_json()
+        montar_palco(j)
+        return dict(ignorado=visual.avisos(j['actors'],j['scenes']))
 
     @app.post('/api/diretor/personagem')
     def preview_actor():
@@ -221,7 +231,7 @@ def install(app,base,pool):
         place=dict(nome='estudio',interior=True,ceu='8fa8d8',chao='6f86b8',luz='dia',clima=[],itens=[])
         image=imagem(cast,[place],line,j.get('visual'))
         if not image:return {'error':'O palco 3D não respondeu. Confira o módulo Animação.'},502
-        return dict(image=image,lido=visual.resumo_personagem(cast[0]))
+        return dict(image=image,lido=visual.resumo_personagem(cast[0]),ignorado=visual.ignorado(j.get('look'),[j.get('name')]))
 
     @app.post('/api/diretor/gerar')
     def animate():
@@ -232,8 +242,15 @@ def install(app,base,pool):
         if any(s['line'] and not re.search(r'\w',s['line']) for s in scenes):return {'error':'Há uma fala só com sinais. Escreva palavras ou deixe em branco.'},400
         try:plano=ia.ler(j,base,len(scenes))
         except ia.Recusa as e:return {'error':str(e)},400
+        for i,s in enumerate(scenes):
+            if s['audio'] and not (media/s['audio']['clip']).is_file():return {'error':f'A narração da cena {i+1} não está mais neste PC. Importe de novo ou use a voz do Studio.'},400
         p=base/'projetos'/uuid.uuid4().hex
         p.mkdir()
+        # O projeto leva a própria cópia: mexer na cena depois não muda o que já está na fila.
+        for i,s in enumerate(scenes):
+            if s['audio']:
+                s['audio']=dict(s['audio'],arquivo=f'narracao{i}.wav')
+                shutil.copy2(media/s['audio']['clip'],p/f'narracao{i}.wav')
         script='\n'.join(s['line'] for s in scenes if s['line']) or title
         store.save(p/'roteiro.json',dict(titulo=title,nicho=j['nicho'],script=script,subs=bool(j.get('subs')),visual=j.get('visual'),elenco=cast,lugares=places,cenas=scenes,ia=plano))
         (p/'nome').write_text(title,encoding='utf8')

@@ -1,0 +1,77 @@
+/* Etapas do Episódio animado e do Canal dark. */
+.steps {
+  height: auto;
+  gap: 10px;
+  padding: 0;
+  background: none;
+}
+.steps [data-slot='tabs-trigger'] {
+  height: 46px;
+  gap: 10px;
+  scroll-margin-top: 80px;
+  border-color: var(--color-border);
+  background: var(--color-card);
+}
+.steps [data-state='active'] {
+  border-color: var(--color-primary);
+  background: var(--color-selected);
+}
+.steps i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.steps [data-done='true'] i {
+  color: var(--color-primary);
+}
+.steps i svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.stepNav:empty {
+  display: none;
+}
+.stepNav .next {
+  margin-left: auto;
+}
+/* Fica preso embaixo: a próxima ação está sempre à vista. */
+.stepNav {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px -24px 0;
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+  background: var(--color-card);
+}
+@media (max-width: 860px) {
+  .stepNav {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 520px) {
+  .stepNav {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .steps {
+    gap: 6px;
+  }
+  .steps [data-slot='tabs-trigger'] {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .steps i {
+    display: none;
+  }
+}

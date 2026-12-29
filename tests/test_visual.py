@@ -1,7 +1,11 @@
-import unittest
+import unittest, wave
+from array import array
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from backend.criacoes import gabarito, palco, visual
 from backend.criacoes.visual import lugar, personagem, resolver
+from motor import roles
 
 CAST=[dict(name='Mia'),dict(name='Téo'),dict(name='Bento')]
 
@@ -74,17 +78,63 @@ class Visual(unittest.TestCase):
         places,s=resolver(CAST,[dict(action='Cozinha escura. Mia fala.'),dict(action='Bento entra na cozinha.'),dict(action='Mia aponta.')])
         self.assertEqual((len(places),places[0]['luz']),(1,'penumbra'))
 
+    def test_palavras_que_enganavam(self):
+        # #19, #20, #25: "bloco" no cenário ou na profissão não é corpo; céu e cor só do que foi dito.
+        self.assertFalse(personagem(dict(name='Eli',look='menino que monta blocos'))['bloco'])
+        self.assertTrue(personagem(dict(name='Eli',look='homem de cabeça quadrada'))['bloco'])
+        p=personagem(dict(name='Ana',look='mulher, cardigã verde-sálvia, calça mostarda'))
+        self.assertEqual((p['roupa'],p['roupa_cor']),('jaqueta','9caf88'))
+
+    def test_quatro_patas(self):
+        self.assertTrue(personagem(dict(name='Ben',look='cachorro caramelo de quatro patas'))['quatro'])
+        self.assertFalse(personagem(dict(name='Ben',look='cachorro caramelo'))['quatro'])
+
+    def test_vozes_dividem_o_elenco(self):
+        cast=[]
+        for i in range(7):cast.append(personagem(dict(name=f'H{i}',look='homem'),[c['voz'] for c in cast]))
+        self.assertEqual(len({(c['voz'],c['tom']) for c in cast}),7)
+
+    def test_so_a_voz(self):
+        s=resolver(CAST,[dict(who='Mia',line='Oi',cast=['Téo']),dict(who='Mia',line='Oi',cast=['Mia'])])[1]
+        self.assertEqual([(x['who'],x['narra'],x['cast']) for x in s],[(-1,0,[1]),(0,-1,[0])])
+
+    def test_objetos_e_avisos(self):
+        s=resolver(CAST,[dict(action='Mia segura uma peça azul. Téo martela.',line='Oi')])[1][0]
+        self.assertEqual((s['moves'],list(s['objetos'])),({'0':'segura','1':'martela'},['0']))
+        fora=visual.avisos(CAST,[dict(place='Floresta',action='Mia pilota um helicóptero.',line='Oi')])
+        self.assertTrue(any('helicóptero' in x for x in fora),fora)
+        self.assertEqual(visual.avisos(CAST,[dict(place='Floresta',action='Mia e Téo andam.',line='Oi')]),[])
+
+    def test_legenda_nao_atravessa_frase(self):
+        fala=dict(line='Precisou de seis. E eu só pego céu.',start=0,end=4)
+        self.assertEqual([t[2] for t in palco.trechos(fala)],['Precisou de seis.','E eu só pego céu.'])
+        fala['frases']=[dict(texto='Precisou de seis.',start=0,end=1),dict(texto='E eu só pego céu.',start=1.5,end=4)]
+        self.assertEqual([t[:2] for t in palco.trechos(fala)],[(0,1),(1.5,4)])
+        self.assertEqual(roles.frases('O Sr. João foi... mas voltou! E agora?'),['O Sr. João foi... mas voltou!','E agora?'])
+
+    def test_frases_no_audio(self):
+        # Um segundo de som, meio de silêncio, dois de som: o corte cai no silêncio.
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'a.wav'
+            som=lambda n:array('h',[8000 if k//50%2 else -8000 for k in range(n)])
+            with wave.open(str(path),'wb') as w:
+                w.setparams((1,2,8000,0,'NONE',''));w.writeframes((som(8000)+array('h',[0]*4000)+som(16000)).tobytes())
+            a,b=roles.no_audio(path,'Fala curta. Fala bem mais comprida.')
+        self.assertAlmostEqual(a[2],1,delta=.05);self.assertAlmostEqual(b[1],1.5,delta=.05);self.assertAlmostEqual(b[2],3.5,delta=.05)
+
     @unittest.skipUnless(list(palco.base.glob('Godot*console.exe')),'sem o Godot')
-    def test_desenho_2d(self):
-        # O palco desenha todo o vocabulário em 2D; quadro() acusa qualquer erro do Godot.
+    def test_vocabulario_desenhado(self):
+        # O palco desenha todo o vocabulário em cada estilo; quadro() acusa qualquer erro do Godot.
         roda=lambda items,i:list(items)[i%len(items)]
         elenco=[dict(personagem(dict(name=f'P{i}',look='')),especie=e,fruta=e in visual.FRUTAS,cabelo=roda(visual.CABELOS,i),roupa=roda([*visual.ROUPAS,'nenhum'],i),
-            bloco=i%9==8,acessorios=[dict(tipo=roda(visual.ACESSORIOS,k),cor='dd2540') for k in (i,i+9)]) for i,e in enumerate(['humano',*visual.ESPECIES])]
-        def cena(i):
+            bloco=i%9==8,quatro=i%2==1,acessorios=[dict(tipo=roda(visual.ACESSORIOS,k),cor='dd2540') for k in (i,i+9)]) for i,e in enumerate(['humano',*visual.ESPECIES])]
+        def cena(estilo,i,onde='sala'):
             fala=dict(lugar=0,who=0,line='Oi',cast=[0,1,2,3],camera='',inicio=0,fim=4,start=0,end=4,cues=[dict(start=0,end=4,value='XABCDEFG'[i//4%8])],
-                moves={str(k):roda(visual.ACOES,i+k) for k in range(4)},moods={str(k):roda(visual.EMOCOES,i+k) for k in range(4)})
-            return palco.quadro(dict(visual='2d',elenco=[roda(elenco,i+k) for k in range(4)],lugares=[lugar('sala')],quadro=1.1,lines=[fala]))
+                moves={str(k):roda(visual.ACOES,i+k) for k in range(4)},objetos={str(k):'dd2540' for k in range(4)},moods={str(k):roda(visual.EMOCOES,i+k) for k in range(4)})
+            return palco.quadro(dict(visual=estilo,elenco=[roda(elenco,i+k) for k in range(4)],lugares=[lugar(onde)],quadro=1.1,lines=[fala]))
         with ThreadPoolExecutor(3) as ex:
-            for foto in ex.map(cena,range(0,len(elenco),4)):self.assertEqual(foto[:2],b'\xff\xd8')
+            provas=[(e,i) for e in ('2d','roblox','minecraft') for i in range(0,len(elenco),4)]
+            provas+=[(e,0,onde) for e in ('roblox','minecraft') for onde in visual.LUGARES]
+            for foto in ex.map(lambda p:cena(*p),provas):self.assertEqual(foto[:2],b'\xff\xd8')
 
 if __name__=='__main__':unittest.main()
