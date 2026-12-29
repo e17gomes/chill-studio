@@ -5,15 +5,16 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Box, Cherry, Clapperboard, Layers, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { api, client, error, names } from '../../lib/api'
 import { Choice } from '../../components/Choice'
 import { REDES, RedeIcone, TODAS } from '../agenda/redes'
 
 type Data = {
   connected: boolean
+  contas: { id: string; nome: string }[]
   map: Record<string, string>
-  channels: { id: string; name: string; service: string }[]
+  channels: { id: string; name: string; service: string; conta: string }[]
 }
 const icons = { chill: Clapperboard, animacoes: Box, novelas: Cherry }
 export default function Accounts() {
@@ -21,8 +22,10 @@ export default function Accounts() {
     queryKey: ['agenda'],
     queryFn: () => api<Data>('/api/agenda'),
   })
-  const [editing, edit] = useState(false),
+  // '' = fechado, 'nova' = outra conta, ou o id da conta que troca de chave.
+  const [editing, edit] = useState(''),
     [key, setKey] = useState(''),
+    [name, setName] = useState(''),
     [changes, set] = useState<Record<string, string>>({}),
     [busy, wait] = useState(false)
   const dirty = Object.keys(changes).length > 0
@@ -36,23 +39,56 @@ export default function Accounts() {
   const values = Object.fromEntries(Object.entries({ ...s.map, ...changes }).filter(([, v]) => v))
   const ids = Object.values(values),
     shared = new Set(ids).size < ids.length
-  async function sync(replace: boolean) {
-    if (replace && !key.trim()) return toast.error('Informe a chave pessoal.')
-    if (dirty && !(await ask('Descartar alterações e atualizar os canais?','Atualizar canais'))) return
+  const many = s.contas.length > 1
+  const owner = (id: string) => s.contas.find((a) => a.id === id)?.nome ?? ''
+  function open(which: string) {
+    edit(editing === which ? '' : which)
+    setKey('')
+    setName('')
+  }
+  async function remove(id: string) {
+    const lost = Object.values(s!.map).filter((v) => s!.channels.some((c) => c.id === v && c.conta === id)).length
     if (
-      replace &&
-      s?.connected &&
-      !(await ask('Substituir a chave? Os perfis ausentes na nova conta perderão o vínculo local.','Substituir chave'))
+      !(await ask(
+        `Remover a conta “${owner(id)}” deste Studio?` +
+          (lost ? ` ${lost === 1 ? '1 destino fica' : lost + ' destinos ficam'} sem canal.` : '') +
+          ' O que já está agendado no Buffer continua lá.',
+        'Remover conta',
+      ))
     )
       return
     wait(true)
     try {
-      await api('/conectar', { key: replace ? key.trim() : '' })
-      setKey('')
-      edit(false)
+      await api('/conta/' + id + '/remover', {})
+      edit('')
       set({})
       await client.invalidateQueries({ queryKey: ['agenda'] })
-      toast.success('Canais atualizados.')
+      toast.success('Conta removida.')
+    } catch (e) {
+      error(e)
+    } finally {
+      wait(false)
+    }
+  }
+  async function sync(replace: boolean) {
+    if (replace && !key.trim()) return toast.error('Informe a chave pessoal.')
+    const swap = replace && s!.contas.some((a) => a.id === editing)
+    if (dirty && !(await ask('Descartar alterações e atualizar os canais?','Atualizar canais'))) return
+    if (
+      swap &&
+      !(await ask(`Trocar a chave de “${owner(editing)}”? Os perfis ausentes na nova chave perderão o vínculo local.`,'Trocar chave'))
+    )
+      return
+    wait(true)
+    try {
+      const { falhas } = await api<{ falhas: string[] }>('/conectar', replace ? { key: key.trim(), nome: name.trim(), conta: swap ? editing : '' } : { key: '' })
+      setKey('')
+      setName('')
+      edit('')
+      set({})
+      await client.invalidateQueries({ queryKey: ['agenda'] })
+      if (falhas.length) toast.error('Não foi possível atualizar: ' + falhas.join(', ') + '. Os canais anteriores foram mantidos.')
+      else toast.success(replace && !swap ? 'Conta conectada.' : 'Canais atualizados.')
     } catch (e) {
       error(e)
     } finally {
@@ -101,7 +137,8 @@ export default function Accounts() {
               </h2>
               <p>
                 {s.connected
-                  ? s.channels.length +
+                  ? (many ? s.contas.length + ' contas · ' : '') +
+                    s.channels.length +
                     (s.channels.length === 1 ? ' canal disponível' : ' canais disponíveis')
                   : 'Leva uns minutos e só precisa ser feito uma vez.'}
               </p>
@@ -109,13 +146,8 @@ export default function Accounts() {
           </div>
           {s.connected && (
             <div className="flex flex-wrap gap-2">
-              <Button variant="ghost"
-                onClick={() => {
-                  edit(!editing)
-                  setKey('')
-                }}
-              >
-                {editing ? 'Cancelar' : 'Trocar chave'}
+              <Button variant="ghost" onClick={() => open('nova')}>
+                {editing === 'nova' ? 'Cancelar' : <><Plus /> Adicionar outra conta</>}
               </Button>
               <Button variant="secondary" onClick={() => sync(false)}>
                 <RefreshCw />
@@ -124,6 +156,28 @@ export default function Accounts() {
             </div>
           )}
         </div>
+        {s.connected && (
+          <ul className="mt-5 space-y-2" aria-label="Contas do Buffer">
+            {s.contas.map((a) => {
+              const n = s.channels.filter((c) => c.conta === a.id).length
+              return (
+                <li key={a.id} className="line flex-wrap">
+                  <span className="min-w-0 break-words">
+                    {a.nome} <small>{n === 1 ? '1 canal' : n + ' canais'}</small>
+                  </span>
+                  <span className="flex gap-1">
+                    <Button variant="ghost" aria-label={'Trocar chave de ' + a.nome} onClick={() => open(a.id)}>
+                      {editing === a.id ? 'Cancelar' : 'Trocar chave'}
+                    </Button>
+                    <Button variant="ghost" size="icon" aria-label={'Remover conta ' + a.nome} onClick={() => remove(a.id)}>
+                      <Trash2 />
+                    </Button>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
         {(editing || !s.connected) && (
           <form
             className="mt-5 space-y-3"
@@ -143,6 +197,18 @@ export default function Accounts() {
                 <li>Gere uma chave de API no Buffer.</li>
                 <li>Cole a chave aqui embaixo.</li>
               </ol>
+            )}
+            {editing && editing !== 'nova' && <h3>Nova chave de {owner(editing)}</h3>}
+            {editing === 'nova' && (
+              <label>
+                Nome da conta
+                <Input
+                  value={name}
+                  maxLength={40}
+                  placeholder="Só para você reconhecer; vazio usa o nome do Buffer"
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
             )}
             <label>
               Chave de API do Buffer
@@ -224,7 +290,8 @@ export default function Accounts() {
                             c.name +
                             (opts.filter((x) => x.name === c.name).length > 1
                               ? ' · ' + c.id.slice(-5)
-                              : ''),
+                              : '') +
+                            (many ? ' · ' + owner(c.conta) : ''),
                         })),
                       ]}
                     />

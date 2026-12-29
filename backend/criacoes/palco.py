@@ -2,12 +2,33 @@ import json, subprocess, tempfile, traceback, re
 from pathlib import Path
 from backend import ROOT
 from backend.criacoes import ia
+from motor.roles import frases
 
 base=ROOT/'motor'
 
 def stamp(t):
     n=round(t*100)
     return f"0:{n//6000:02}:{n//100%60:02}.{n%100:02}"
+
+def trechos(line):
+    """(início, fim, texto) de cada legenda. Nenhuma atravessa o fim de uma frase."""
+    parts=line.get('frases')
+    if not parts:
+        # Trabalhos antigos e clipes prontos: só se sabe o tempo da fala inteira.
+        parts,t=[],line['start'];texts=frases(line['line']);total=sum(map(len,texts)) or 1
+        for text in texts:
+            end=t+(line['end']-line['start'])*len(text)/total
+            parts.append(dict(texto=text,start=t,end=end));t=end
+    for f in parts:
+        chunks=['']
+        for word in re.sub(r'[{}\\]','',f['texto']).split():
+            if chunks[-1] and len(chunks[-1])+len(word)>33: chunks.append('')
+            chunks[-1]=(chunks[-1]+' '+word).strip()
+        t=f['start'];total=sum(map(len,chunks)) or 1
+        for part in chunks:
+            end=t+(f['end']-f['start'])*len(part)/total
+            yield t,end,part
+            t=end
 
 def captions(lines):
     ass="""[Script Info]
@@ -23,17 +44,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     for line in lines:
         if not line['line'].strip(): continue
-        chunks=['']
-        for word in re.sub(r'[{}\\]','',line['line']).split():
-            if chunks[-1] and len(chunks[-1])+len(word)>33: chunks.append('')
-            chunks[-1]=(chunks[-1]+' '+word).strip()
-        t=line['start']
-        total=sum(map(len,chunks)) or 1
-        for part in chunks:
-            end=t+(line['end']-line['start'])*len(part)/total
+        for t,end,part in trechos(line):
             color='FFFFFF' if not line['who'] else '83F7FF'
             ass+=f'Dialogue: 0,{stamp(t)},{stamp(end)},Voz,,0,0,0,,{{\\c&H{color}&}}{part}\n'
-            t=end
     return ass
 
 def godot(data,movie,frames):

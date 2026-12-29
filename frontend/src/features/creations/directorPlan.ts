@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
 export type Actor = { name: string; look: string; voice: string }
+/** Narração pronta no lugar da voz do Studio. `antes` e `depois` são pausas, em segundos. */
+export type Narration = { clip: string; nome: string; duration: number; antes: number; depois: number }
 export type Scene = {
   action: string
   line: string
@@ -12,6 +14,7 @@ export type Scene = {
   camera?: string
   move?: string
   mood?: string
+  audio?: Narration | null
 }
 export type Episode = { title: string; idea: string; memory: string; script?: string; scenes: Scene[] }
 export type Series = {
@@ -31,7 +34,7 @@ const auto = { value: '', label: 'Automático' }
 export const cameras = [
   auto,
   { value: 'aberto', label: 'Plano aberto' },
-  { value: 'close', label: 'Close em quem fala' },
+  { value: 'close', label: 'Close em quem fala e age' },
   { value: 'aproxima', label: 'Aproxima' },
   { value: 'afasta', label: 'Afasta e revela' },
   { value: 'lateral', label: 'Desliza de lado' },
@@ -44,7 +47,14 @@ export const moves = [
   { value: 'entra', label: 'Entra em cena' },
   { value: 'sai', label: 'Sai de cena' },
   { value: 'corre', label: 'Entra correndo' },
-  { value: 'anda', label: 'Anda' },
+  { value: 'anda', label: 'Atravessa a cena' },
+  { value: 'segura', label: 'Segura um objeto' },
+  { value: 'entrega', label: 'Entrega um objeto' },
+  { value: 'encaixa', label: 'Encaixa um objeto' },
+  { value: 'martela', label: 'Martela' },
+  { value: 'morde', label: 'Morde' },
+  { value: 'cheira', label: 'Cheira' },
+  { value: 'agacha', label: 'Agacha' },
   { value: 'pula', label: 'Pula' },
   { value: 'danca', label: 'Dança' },
   { value: 'comemora', label: 'Comemora' },
@@ -77,10 +87,18 @@ export function episode(): Episode {
 export function series(): Series {
   return { name: '', kind: 'animacoes', style: '', actors: [], episodes: [episode()] }
 }
-export const visual = (s: Series) => (/2d/i.test(s.style) ? '2d' : '3d')
-/** Troca só o 2D/3D e guarda o resto do estilo escrito. */
+export const looks = [
+  { value: '2d', label: 'Desenho 2D', tag: '2D' },
+  { value: 'roblox', label: 'Estilo Roblox', tag: 'Roblox' },
+  { value: 'minecraft', label: 'Estilo Minecraft', tag: 'Minecraft' },
+  { value: '3d', label: '3D', tag: '3D' },
+]
+const LOOK = /[23]d|roblox|minecraft/i
+export const tag = (look: string) => looks.find((l) => l.value === look)?.tag ?? ''
+export const visual = (s: Series) => s.style.match(LOOK)?.[0].toLowerCase() ?? '3d'
+/** Troca só o visual e guarda o resto do estilo escrito. */
 export const restyle = (style: string, to: string) =>
-  /[23]d/i.test(style) ? style.replace(/[23]d/i, to.toUpperCase()) : (style + ' ' + to.toUpperCase()).trim()
+  LOOK.test(style) ? style.replace(LOOK, tag(to)) : (style + ' ' + tag(to)).trim()
 /** Visual e público que o texto pede; undefined quando ele não diz nada. */
 export function guess(text: string): { visual?: string; kind?: Series['kind'] } {
   const refused = /(?<!\p{L})(?:não|nao|nem|sem|nada de)\s+(?:[^\s.,;]+\s+){0,3}?([23])\s?d\b/giu
@@ -88,8 +106,10 @@ export function guess(text: string): { visual?: string; kind?: Series['kind'] } 
   const yes = text.replace(refused, '').match(/\b([23])\s?d\b/i)?.[1]
   // Palavras soltas só contam na abertura; no meio da história "novela" pode ser parte da trama.
   const intro = text.slice(0, 200)
+  // Jogar Minecraft pode ser a trama: o nome só escolhe o visual quando o texto fala de estilo.
+  const game = text.match(/(?<!\p{L})(?:estilo|visual|tipo|igual(?: ao?)?|animaç(?:ão|ões)|desenho|vídeo)\s*:?\s+(?:(?:de|do|no|em|estilo|infantil|tipo)\s+)*(roblox|minecraft)/iu)?.[1]
   return {
-    visual: yes ? yes + 'd' : no ? (no === '2' ? '3d' : '2d') : /desenho animado|cartoon|quadrinhos/i.test(intro) ? '2d' : undefined,
+    visual: game ? game.toLowerCase() : yes ? yes + 'd' : no ? (no === '2' ? '3d' : '2d') : /desenho animado|cartoon|quadrinhos/i.test(intro) ? '2d' : undefined,
     kind: /infantil|crian[çc]as/i.test(intro) ? 'animacoes' : /novela|dram[aá]/i.test(intro) ? 'novelas' : undefined,
   }
 }
@@ -128,7 +148,7 @@ const plot = z.object({
 })
 const head = z.object({
   series: z.string().trim().max(60).optional().catch(undefined),
-  visual: z.enum(['2d', '3d']).optional().catch(undefined),
+  visual: z.string().toLowerCase().pipe(z.enum(['2d', '3d', 'roblox', 'minecraft'])).optional().catch(undefined),
   kind: z.enum(['novelas', 'animacoes']).optional().catch(undefined),
   actors: z.array(z.object({ name: z.string().trim().min(1).max(40), look: text(2000), voice: text(500) })).max(20).default([]),
 })
@@ -169,7 +189,7 @@ export function brief(s: Series, index: number) {
   return [
     s.name,
     s.style,
-    'Visual ' + visual(s).toUpperCase() + '. ' +
+    'Visual ' + tag(visual(s)) + '. ' +
       (s.kind === 'novelas' ? 'Novela para público adulto.' : 'Animação infantil original, sem violência.'),
     (s.actors.length ? 'Elenco fixo. Preserve aparência, roupas e vozes. ' : 'Ainda não há elenco: crie em actors os personagens que o pedido descreve.') +
       s.actors.map((a) => a.name + ' — ' + a.look.slice(0, 500) + ' / voz ' + a.voice).join('. '),
@@ -187,7 +207,7 @@ export function instruction(s: Series, i: number) {
     brief(s, i) +
     '\nEscreva de 6 a 10 cenas curtas: gancho imediato, conflito, virada e suspense. Mude de lugar quando a história pedir. ' +
     'Em line, só a fala curta em português brasileiro, sem prefixo, ou vazio para silêncio. Em who, o nome de quem fala ou N para narrador. ' +
-    'Em cast, os nomes de quem aparece (até 4). Em place, descreva o lugar com objetos, cores, hora e clima, ou deixe vazio se for o mesmo da cena anterior. ' +
+    'Em cast, os nomes de quem aparece (até 4); se quem fala não estiver em cast, só a voz é ouvida. Em place, descreva o lugar com objetos, cores, hora e clima, ou deixe vazio se for o mesmo da cena anterior. ' +
     'Em action, a ação visível em uma frase com o nome do personagem. ' +
     [
       ['camera', cameras],
@@ -196,7 +216,7 @@ export function instruction(s: Series, i: number) {
     ]
       .map(([key, list]) => key + ' é um de: ' + (list as typeof cameras).slice(1).map((o) => o.value).join(', '))
       .join('. ') +
-    '. Em series, o nome da série; em visual, 2d ou 3d; em kind, novelas ou animacoes (infantil), conforme o pedido. Se a história precisar de personagens novos, inclua em actors com name, look (espécie, cores, cabelo, roupa, acessórios) e voice. ' +
+    '. Em series, o nome da série; em visual, 2d, 3d, roblox ou minecraft; em kind, novelas ou animacoes (infantil), conforme o pedido. Se a história precisar de personagens novos, inclua em actors com name, look (espécie, cores, cabelo, roupa, acessórios) e voice. ' +
     'Memory resume o que aconteceu e o segredo pendente. Responda só JSON neste formato: ' +
     JSON.stringify({
       series: 'Série',
@@ -300,7 +320,7 @@ export function writeScript(s: Series, e: Episode) {
   const rows = [
     e.title && 'Título: ' + flat(e.title),
     s.name && 'Série: ' + flat(s.name),
-    'Estilo: ' + visual(s).toUpperCase() + (s.kind === 'novelas' ? ' novela' : ' infantil'),
+    'Estilo: ' + tag(visual(s)) + (s.kind === 'novelas' ? ' novela' : ' infantil'),
     s.actors.length > 0 && 'Personagens:',
     ...s.actors.map((a) => a.name + (a.look ? ': ' + flat(a.look) : '')),
   ].filter(Boolean)
@@ -313,7 +333,9 @@ export function writeScript(s: Series, e: Episode) {
     rows.push('')
     if (here || action) rows.push([here && `[${here}]`, action].filter(Boolean).join(' '))
     const mood = label(moods, c.mood)
-    if (c.line.trim()) rows.push((c.who ?? '') + (mood && c.who !== 'N' ? ` (${mood})` : '') + ': ' + flat(c.line))
+    const off = !!c.who && c.who !== 'N' && !!c.cast?.length && !c.cast.includes(c.who)
+    const hint = c.who === 'N' ? '' : [mood, off && 'narrando'].filter(Boolean).join(', ')
+    if (c.line.trim()) rows.push((c.who ?? '') + (hint && ` (${hint})`) + ': ' + flat(c.line))
     place = here || place
     open = !c.line.trim()
   }

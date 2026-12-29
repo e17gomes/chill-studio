@@ -71,6 +71,7 @@ impl Imports {
         let (route, limit, label, types): (&'static str, u64, &str, &[&str]) = match target {
             "cortes" => ("/criar", 3 << 30, "3 GB", &["mp4", "mov", "webm", "mkv"]),
             "diretor" => ("/api/diretor/clipe", 150 << 20, "150 MB", &["mp4"]),
+            "narracao" => ("/api/diretor/narracao", 30 << 20, "30 MB", &["wav", "mp3"]),
             _ => return Err("Destino de importação inválido.".into()),
         };
         if size == 0 {
@@ -81,7 +82,7 @@ impl Imports {
         }
         let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         if !types.contains(&ext.as_str()) {
-            return Err("Formato de vídeo não aceito.".into());
+            return Err("Formato de arquivo não aceito.".into());
         }
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         if !staging_dir(&self.dir) {return Err("Pasta de importação inválida.".into())}
@@ -258,6 +259,8 @@ mod tests {
         assert!(i.start("cortes", (3 << 30) + 1, "a.mp4").is_err());
         assert!(i.start("diretor", (150 << 20) + 1, "a.mp4").is_err());
         assert!(i.start("diretor", 1, "a.mov").is_err());
+        assert!(i.start("narracao", (30 << 20) + 1, "a.wav").is_err());
+        assert!(i.start("narracao", 1, "a.mp4").is_err());
         assert!(i.start("outro", 1, "a.mp4").is_err());
         assert!(i.claim(&mut json!({"route": "chunk"})).is_err());
         let id = i.start("diretor", 4, "a.mp4").unwrap();

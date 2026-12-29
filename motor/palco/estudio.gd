@@ -1,8 +1,9 @@
 extends Node3D
 # Palco montado a partir das descrições: elenco, lugares e cenas vêm prontos no palco.json.
-const SLOTS = [[0.0], [-1.08, 1.08], [-1.75, 0.0, 1.75], [-2.4, -.8, .8, 2.4]]
-const WIDE = [9.6, 11.8, 15.2, 19.5]
+var slots := [[0.0], [-1.08, 1.08], [-1.75, 0.0, 1.75], [-2.4, -.8, .8, 2.4]]
+var span := [9.6, 11.8, 15.2, 19.5]
 const FADE = .22
+const HEAD_QUAD = .56
 const Desenho = preload("res://desenho.gd")
 var data: Dictionary
 var tick := 0
@@ -41,13 +42,13 @@ func _ready():
     add_child(paper)
     for person in data.elenco:
         if not flat:
-            cast.append(build_actor(person))
+            cast.append(build_quad(person) if person.get("quatro", false) else build_actor(person))
             continue
         # No 2D o personagem é desenho puro; o nó 3D só guarda onde ele está.
         var doll: Node2D = Desenho.new()
         doll.setup(person)
         paper.add_child(doll)
-        cast.append({"root": group(self, 0, 0, 0), "doll": doll, "tall": float(person.altura)})
+        cast.append({"root": group(self, 0, 0, 0), "doll": doll, "tall": float(person.altura) * (.68 if person.get("quatro", false) else 1.0)})
     add_child(cam)
     cam.fov = 38
     if flat:
@@ -188,6 +189,43 @@ func build_actor(p: Dictionary) -> Dictionary:
         accessory(hips, head, arms, item.tipo, item.cor if item.cor != "" else p.cabelo_cor, wide)
     tail(hips, p.especie, skin)
     return {"root": root, "hips": hips, "head": head, "legs": legs, "arms": arms, "face": face, "slot": 0.0, "tall": float(p.altura), "gear": gear}
+
+# Bicho em quatro patas: braços e pernas viram as patas da frente e de trás.
+func build_quad(p: Dictionary) -> Dictionary:
+    var root := group(self, 0, 0, 0)
+    root.scale = Vector3.ONE * float(p.altura)
+    var hips := group(root, 0, 0, 0)
+    var skin: String = p.pele
+    var coat: String = p.roupa_cor if p.roupa != "nenhum" else skin
+    var wide := float(p.largura)
+    var solid := "box" if p.bloco else "ball"
+    shape(hips, solid, Vector3(0, .98, -.3), Vector3(.82 * wide, .8, 1.6), coat)
+    var legs := []
+    var arms := []
+    for z in [.2, -.8]:
+        for s in [-1, 1]:
+            var leg := group(hips, s * .25 * wide, .8, z)
+            shape(leg, "box" if p.bloco else "tube", Vector3(0, -.36, 0), Vector3(.24, .76, .24), skin)
+            shape(leg, "box", Vector3(0, -.71, .05), Vector3(.28, .18, .36), tone(skin, -.14))
+            (arms if z > 0 else legs).append(leg)
+    var neck := group(hips, 0, 1.58, .5)
+    var head := group(neck, 0, 0, 0)
+    head.scale = Vector3.ONE * HEAD_QUAD
+    var face := quad_head(head, p)
+    # Deitado: o que ia nas costas fica em cima do corpo, e o cachecol, no pescoço.
+    var gear := group(hips, 0, .98, -1.45)
+    gear.rotation.x = PI / 2
+    for item in p.acessorios:
+        accessory(gear, head, arms, item.tipo, item.cor if item.cor != "" else p.cabelo_cor, wide)
+    tail(group(hips, -.3, .25, -.62), p.especie, skin)
+    return {"root": root, "hips": hips, "neck": neck, "head": head, "legs": legs, "arms": arms, "face": face, "tall": float(p.altura) * .68}
+
+func quad_head(h: Node3D, p: Dictionary) -> Dictionary:
+    build_head(h, p, "box" if p.bloco else "ball")
+    return build_face(h, p)
+
+func prop(parent, pos: Vector3, size: Vector3, c: String) -> Node3D:
+    return shape(parent, "box", pos, size, c)
 
 func front(p: Dictionary) -> float:
     return .76 if p.bloco or p.especie == "robo" else .7
@@ -509,13 +547,9 @@ func set_place(index: int):
     sun.light_color = Color("b4c7ff") if night else Color("ffb27a") if p.luz == "tarde" else Color("ffd9a8") if dim else Color("fff4df")
     # Sem luz no 2D, a hora do dia vem de um véu de cor sobre o desenho.
     veil.color = Color(0, 0, 0, 0) if not flat else Color(.05, .08, .32, .3) if night or dim else Color(1, .45, .2, .12) if p.luz == "tarde" else Color(0, 0, 0, 0)
-    shape(place, "box", Vector3(0, -.15, 19 if flat else 0), Vector3(44, .3, 62 if flat else 34), floor_color.to_html(false))
+    ground(p, floor_color)
     if p.interior:
-        shape(place, "box", Vector3(0, 6, -3.9), Vector3(44, 14, .3), sky.to_html(false))
-        if p.nome != "caverna":
-            shape(place, "box", Vector3(0, .22, -3.7), Vector3(44, .44, .14), sky.lightened(.3).to_html(false))
-            for k in range(-9, 10):
-                shape(place, "box", Vector3(k * 1.25, 6, -3.74), Vector3(.05, 12, .02), sky.darkened(.07).to_html(false))
+        wall(p, sky)
     var on_floor := [-2.15, 2.15, 0.0, -1.1, 1.1, -3.3, 3.3]
     var on_wall := [0.0, -1.75, 1.75, -3.4, 3.4]
     var outside := [-1.9, 1.9, 0.0, -3.4, 3.4]
@@ -536,6 +570,16 @@ func set_place(index: int):
             scenery(kind, item.cor, night, p.interior)
     for kind in p.clima:
         fall(kind)
+
+func ground(_p: Dictionary, c: Color):
+    shape(place, "box", Vector3(0, -.15, 19 if flat else 0), Vector3(44, .3, 62 if flat else 34), c.to_html(false))
+
+func wall(p: Dictionary, c: Color):
+    shape(place, "box", Vector3(0, 6, -3.9), Vector3(44, 14, .3), c.to_html(false))
+    if p.nome != "caverna":
+        shape(place, "box", Vector3(0, .22, -3.7), Vector3(44, .44, .14), c.lightened(.3).to_html(false))
+        for k in range(-9, 10):
+            shape(place, "box", Vector3(k * 1.25, 6, -3.74), Vector3(.05, 12, .02), c.darkened(.07).to_html(false))
 
 func has(c: String, fallback: String) -> String:
     return c if c != "" else fallback
@@ -869,7 +913,7 @@ func pose(t: float):
             break
     var here: Array = c.cast
     var before: Array = data.lines[n - 1].cast if n > 0 and int(data.lines[n - 1].lugar) == active_place else []
-    var focus := Vector3(0, 1.7, 0)
+    var seen := [] # quem fala e quem age: o close precisa mostrar todos
     for i in range(cast.size()):
         var a: Dictionary = cast[i]
         var spot := -1
@@ -882,15 +926,18 @@ func pose(t: float):
             a.doll.z_index = 1 if i == int(c.who) else 0
         if spot < 0:
             continue
-        var goal: float = SLOTS[here.size() - 1][spot]
+        var goal: float = slots[here.size() - 1][spot]
         var start := goal
         for k in range(before.size()):
             if int(before[k]) == i:
-                start = SLOTS[before.size() - 1][k]
+                start = slots[before.size() - 1][k]
         act(a, i, spot, here.size(), lerpf(start, goal, ease_out(e / .6)), e, left, c, t, key if i == int(c.who) else "X")
-        if i == int(c.who):
-            focus = Vector3(goal, 2.34 * a.tall, 0)
-    shoot(c.camera, here.size(), focus, int(c.who) >= 0, e, c.fim - c.inicio)
+        var move: String = c.moves.get(str(i), "parado")
+        if not flat:
+            grip(a, i, c, move, e, t)
+        if i == int(c.who) or move not in ["parado", "sai"]:
+            seen.append(Vector3(a.root.position.x if move == "anda" else goal, 2.34 * a.tall, 0))
+    shoot(c.camera, here.size(), seen, e, c.fim - c.inicio)
     if flat:
         # O fundo anda menos que a frente quando a câmera vai para o lado.
         place.transform.basis.z.x = -cam.position.x * .04
@@ -916,6 +963,7 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
     var walk := 0.0
     var lift := [.2 + .05 * sin(t * 3 + i), .2 + .05 * sin(t * 3 + i + 1)]
     var reach := 0.0
+    var depth := 0.0
     if speaking:
         lift[spot % 2] = .75 + .4 * sin(t * 5.3)
         lift[1 - spot % 2] = .35 + .18 * sin(t * 4.1)
@@ -938,9 +986,13 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
                 walk = 1.0
                 turn = edge * 1.2
         "anda":
-            x += .55 * sin(e * 1.5)
-            walk = absf(cos(e * 1.5))
-            turn = .9 * cos(e * 1.5)
+            # Atravessa o quadro, por trás de quem estiver parado.
+            var u := clampf(e / clampf(e + left, 1, 5), 0, 1)
+            x = edge * (.194 * span[count - 1] - .5) * (1 - 2 * u)
+            depth = -1.1 if count > 1 else 0.0
+            if u < 1:
+                walk = 1.0
+                turn = -edge * 1.2
         "pula": y += absf(sin(e * 5)) * .75
         "comemora":
             y += absf(sin(e * 6)) * .45
@@ -958,13 +1010,18 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
         "aponta":
             lift[1 if side <= 0 else 0] = 1.62
             reach = .15
+        "segura", "entrega", "encaixa":
+            lift = [.9, .9]
+            reach = 6.0 + (1.5 * sin(e * 3) if move != "segura" else 0.0)
+        "martela": lift = [.3, 1.1 + 1.3 * absf(sin(e * 5))]
+        "cheira": lean = .16
         "nega": turn += .45 * sin(e * 9) * clampf(2.0 - e, .25, 1)
         "rodopia": turn += TAU * ease_out(e / 1.4)
         "voa":
             y += .95 * ease_out(e) + .2 * sin(t * 2.4)
             lift = [1.5 + .5 * sin(t * 9), 1.5 + .5 * sin(t * 9)]
     var fallen := ease_out((e - .5) / .45) if move == "cai" and e > .5 else 0.0
-    a.root.position = Vector3(x, y + fallen * .45, 0)
+    a.root.position = Vector3(x, y + fallen * .45, depth)
     a.root.rotation = Vector3(lean, turn * (1 - fallen), tilt - edge * fallen * 1.45)
     if walk > 0:
         a.root.position.y += absf(sin(t * 11)) * .1 * walk
@@ -972,7 +1029,9 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
     if flat:
         var nod: float = (.05 if speaking else .025) * sin(t * (6.5 if speaking else 2.0) + i)
         var mien := mimic(mood, key, t, i)
-        mien.merge({"t": t, "y": a.root.position.y, "turn": turn, "spin": move == "rodopia", "tilt": a.root.rotation.z - lean * signf(sin(turn)), "head": nod, "mood": mood, "reach": reach, "lift": lift,
+        if move in ["morde", "cheira"]:
+            nod += .1 * sin(t * 12)
+        mien.merge({"move": move, "held": c.get("objetos", {}).get(str(i), ""), "way": edge if move == "sai" else -edge, "t": t, "y": a.root.position.y, "turn": turn, "spin": move == "rodopia", "tilt": a.root.rotation.z - lean * signf(sin(turn)), "head": nod, "mood": mood, "reach": reach, "lift": lift,
             "legs": [sin(t * 11) * .75 * walk, -sin(t * 11) * .75 * walk], "arms": [-sin(t * 11) * .75 * walk, sin(t * 11) * .75 * walk]})
         a.state = mien
         return
@@ -987,6 +1046,61 @@ func act(a: Dictionary, i: int, spot: int, count: int, x: float, e: float, left:
     elif mood == "medo":
         head.rotation.z += .02 * sin(t * 40)
     expression(a.face, mood, key, t, i)
+
+# Ações com as mãos, e a pose de quem anda em quatro patas. Vem depois de `act`, que cada estilo ajusta.
+func grip(a: Dictionary, i: int, c: Dictionary, move: String, e: float, t: float):
+    var quad: bool = a.has("neck")
+    var mouth: bool = quad or move == "morde"
+    var held: String = c.get("objetos", {}).get(str(i), "")
+    if a.get("scene", -1.0) != c.inicio:
+        a.scene = c.inicio
+        if a.has("prop"):
+            a.prop.free()
+            a.erase("prop")
+        if move == "martela" and not quad:
+            a.prop = group(a.arms[1], 0, -.76, 0)
+            prop(a.prop, Vector3(0, 0, .3), Vector3(.1, .1, .85), "a9683f")
+            prop(a.prop, Vector3(0, 0, .72), Vector3(.24, .56, .26), "6b7280")
+        elif held != "":
+            a.prop = group(a.head if mouth else a.hips, 0, 0, 0)
+            prop(a.prop, Vector3(0, -.66, 1.05) if mouth else Vector3(0, a.arms[0].position.y - .12, .8), Vector3.ONE * (.8 if mouth else .6), held)
+    a.hips.position = Vector3.ZERO
+    if quad:
+        var x: float = a.root.position.x
+        var way := 1.0 if x < -.05 else -1.0
+        if move in ["entra", "corre", "anda", "sai"] and absf(a.root.rotation.y) > .9:
+            way = signf(a.root.rotation.y)
+        var yaw: float = way * (.85 if move in ["rodopia", "danca", "nega"] else 1.15) - (0.0 if move in ["rodopia", "danca", "nega"] else a.root.rotation.y)
+        a.hips.rotation.y = yaw
+        a.hips.position = Vector3(sin(yaw), 0, cos(yaw)) * .3
+        a.neck.rotation.y = -way * .85
+        for j in range(2):
+            a.arms[j].rotation = Vector3(-a.legs[j].rotation.x, 0, 0)
+        if move in ["acena", "aponta"]:
+            a.arms[0].rotation.x = -1.1 + (.3 * sin(t * 10) if move == "acena" else 0.0)
+    match move:
+        "segura", "entrega", "encaixa":
+            if not quad:
+                var push := .16 * sin(e * 3) if move != "segura" else 0.0
+                a.prop.position.z = push if a.has("prop") else 0.0
+                for j in range(2):
+                    a.arms[j].rotation = Vector3(-1.38 - push * .6, 0, (2 * j - 1) * -.1)
+        "martela":
+            if not quad:
+                a.arms[1].rotation = Vector3(-2.2 + 1.3 * pow(absf(sin(e * 5)), 2), 0, .5)
+        "morde": a.head.rotation.x += .16 * sin(t * 12)
+        "cheira":
+            a.head.rotation.x += .4 + .07 * sin(t * 14)
+            if quad:
+                a.neck.position.y = 1.2
+        "agacha":
+            var down := ease_out(e / .5)
+            a.hips.position.y = (-.22 if quad else -.5) * down
+            for j in range(2):
+                a.legs[j].rotation = Vector3(-1.25 * down, 0, (2 * j - 1) * .3 * down)
+                a.arms[j].rotation.x = -1.0 * down
+    if quad and move != "cheira":
+        a.neck.position.y = 1.58
 
 func mimic(mood: String, key: String, t: float, i: int) -> Dictionary:
     var blink := fmod(t + i * .83, 2.7) < .12 and t > .3
@@ -1018,13 +1132,22 @@ func expression(f: Dictionary, mood: String, key: String, t: float, i: int):
         f.smile[k].visible = open.is_empty()
         f.smile[k].position = f.at + Vector3(u * .23, mien.curve * (u * u - .5), -.035 * u * u)
 
-func shoot(kind: String, count: int, focus: Vector3, single_focus: bool, e: float, length: float):
+func shoot(kind: String, count: int, seen: Array, e: float, length: float):
     var u := clampf(e / maxf(length, .1), 0, 1)
     var s := u * u * (3 - 2 * u)
-    var wide: float = WIDE[count - 1]
+    var wide: float = span[count - 1]
     var middle := Vector3(0, 2.0 + .09 * (wide - 9), 0)
-    var tight := focus + Vector3(0, -.28, 0) if single_focus else Vector3(0, 2.05, 0)
-    var near := 6.4 if single_focus else wide * .72
+    var tight := Vector3(0, 2.05, 0)
+    var near := wide * .72
+    if not seen.is_empty():
+        var low: Vector3 = seen[0]
+        var high: Vector3 = seen[0]
+        for at in seen:
+            low = low.min(at)
+            high = high.max(at)
+        tight = (low + high) * .5 + Vector3(0, -.28, 0)
+        # A largura visível é .387 da distância; sobra um ombro de cada lado.
+        near = clampf((high.x - low.x + 1.7) / .387, 6.4, wide)
     var target := middle
     var dist := wide - .5 * s
     var swing := 0.0

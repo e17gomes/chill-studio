@@ -40,7 +40,7 @@ def motivo(e):
 def segundos(tempo):return min(15,max(3,math.ceil(tempo-.05)))
 
 def pedido(linha,visual):
-    estilo='flat 2D cartoon animation' if visual=='2d' else '3D cartoon animation'
+    estilo={'2d':'flat 2D cartoon animation','roblox':'blocky plastic toy avatar 3D animation','minecraft':'voxel pixel-art block world 3D animation'}.get(visual,'3D cartoon animation')
     fala='The character speaks, mouth moving naturally.' if linha['line'] and linha['who']>=0 else 'Nobody speaks, mouths closed.'
     partes=[linha.get('acao',''),CAMERAS.get(linha['camera'],''),fala,f'Keep the exact {estilo} style, colors, characters and place of the image. No text, no captions.']
     return ' '.join(p.strip().rstrip('.')+'.' for p in partes if p.strip())[:2400]

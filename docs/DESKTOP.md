@@ -6,7 +6,7 @@ O X mantém a janela na bandeja. Escolha **Sair** no menu do ícone para encerra
 
 ## Dados
 
-Mantenha a pasta inteira. O catálogo studio.sqlite3 indexa os documentos de contas, séries, roteiros, fila e lixeira. Os arquivos JSON continuam sincronizados para compatibilidade. O histórico de envios fica em fila.db. A chave do Buffer permanece protegida pelo Windows no perfil de origem. Os vídeos e o andamento dos trabalhos ficam em disco. Faça backup com o app fechado. Ao migrar da versão antiga, favoritos, modelo selecionado e presets locais podem precisar de nova seleção.
+Mantenha a pasta inteira. O catálogo studio.sqlite3 indexa os documentos de contas, séries, roteiros, fila e lixeira. Os arquivos JSON continuam sincronizados para compatibilidade. O histórico de envios fica em fila.db. As chaves do Buffer permanecem protegidas pelo Windows no perfil de origem. Os vídeos e o andamento dos trabalhos ficam em disco. Faça backup com o app fechado. Ao migrar da versão antiga, favoritos, modelo selecionado e presets locais podem precisar de nova seleção.
 
 ## Instalação básica
 

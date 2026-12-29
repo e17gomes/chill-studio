@@ -17,6 +17,7 @@ import {
   episode,
   guess,
   instruction,
+  looks,
   looksJson,
   moods,
   moves,
@@ -25,6 +26,7 @@ import {
   readScript,
   restyle,
   series,
+  tag,
   visual,
   writeScript,
   type Actor,
@@ -34,6 +36,7 @@ import {
   type Series,
 } from './directorPlan'
 import { AiVideo, dollars, useAiVideo } from './AiVideo'
+import { ANTONIO, SceneNarration } from './Narration'
 import './director.css'
 
 const root = '/api/diretor'
@@ -43,7 +46,7 @@ const STEPS = [
   ['cenas', 'Cenas'],
   ['montar', 'Gerar'],
 ] as const
-type Shot = { image: string; lido: string }
+type Shot = { image: string; lido: string; ignorado?: string[] }
 const blank = (): Scene => ({ action: '', line: '', seconds: 0 })
 // Uma gravação por vez: a próxima versão só existe depois da resposta anterior.
 // Fora do componente porque trocar de tela não pode perder o que ainda não foi gravado.
@@ -76,6 +79,11 @@ export default function Director() {
       </p>
     )
   return <Editor initial={query.data} />
+}
+
+/** O que o texto pede e o palco não tem: melhor saber antes de gerar. */
+function Missing({ items = [] }: { items?: string[] }) {
+  return items.length ? <p className="text-warning!">Não sei desenhar: {items.join(', ')}.</p> : null
 }
 
 function Editor({ initial }: { initial: Book }) {
@@ -128,6 +136,11 @@ function Editor({ initial }: { initial: Book }) {
   const i = Math.min(pick, s.actors.length - 1)
   const a: Actor | undefined = s.actors[i]
   const ready = !!e.title.trim() && scenes.length > 0 && s.actors.length > 0
+  const missing = useQuery({
+    queryKey: ['avisos', JSON.stringify([s.actors, scenes])],
+    queryFn: () => api<{ ignorado: string[] }>(root + '/avisos', { actors: s.actors, scenes }),
+    enabled: step === 'montar' && ready,
+  })
   function goTo(next: string) {
     setStep(next)
     // O botão clicado sai da tela com a etapa; o foco segue para a aba aberta.
@@ -233,7 +246,7 @@ function Editor({ initial }: { initial: Book }) {
     const fresh = next.actors.filter((a) => !s.actors.some((b) => b.name.toLowerCase() === a.name.toLowerCase()))
     change({ ...found, episodes: s.episodes.map((v, i) => (i === num ? { ...e, ...p } : v)) })
     toast.message(
-      'Entendi: ' + visual(next).toUpperCase() + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
+      'Entendi: ' + tag(visual(next)) + ' · ' + (next.kind === 'novelas' ? 'novela' : 'infantil') +
         (fresh.length ? ' · personagens novos: ' + fresh.map((a) => a.name).join(', ') : ''),
     )
     reset()
@@ -245,7 +258,7 @@ function Editor({ initial }: { initial: Book }) {
       const { all: whole, name, visual: look, kind, actors, episodes } = readJson(text)
       if (whole) {
         if (actors.length > 20) throw new Error('Use até 20 personagens por série.')
-        const made: Series = { ...series(), name, style: look?.toUpperCase() ?? '', kind: kind ?? 'animacoes', actors, episodes }
+        const made: Series = { ...series(), name, style: tag(look ?? ''), kind: kind ?? 'animacoes', actors, episodes }
         // Série inteira nunca sobrescreve outra; só ocupa o lugar da atual se ela ainda está em branco.
         const blankNow = !s.name && !s.actors.length && s.episodes.every((v) => !v.scenes.length && !v.script && !v.idea)
         edit(blankNow ? all.map((v, i) => (i === index ? made : v)) : [...all, made], blankNow ? index : all.length, 0)
@@ -527,6 +540,7 @@ function Editor({ initial }: { initial: Book }) {
                 <figure className="shot">
                   <img src={shots[actorKey(a)].image} alt={'Personagem ' + a.name} />
                   <figcaption>Entendi: {shots[actorKey(a)].lido}</figcaption>
+                  <Missing items={shots[actorKey(a)].ignorado} />
                 </figure>
               ) : (
                 <div className="noShot"><ImageIcon aria-hidden="true" /></div>
@@ -658,10 +672,7 @@ function Editor({ initial }: { initial: Book }) {
               <Choice
                 label="Visual da série"
                 value={visual(s)}
-                options={[
-                  { value: '3d', label: '3D' },
-                  { value: '2d', label: 'Desenho 2D' },
-                ]}
+                options={looks}
                 onValueChange={(v) => change({ style: restyle(s.style, v) })}
               />
             </label>
@@ -678,7 +689,7 @@ function Editor({ initial }: { initial: Book }) {
               />
             </label>
           </div>
-          <small>Se o roteiro disser “2D infantil” ou “novela em 3D”, isso muda sozinho.</small>
+          <small>Se o roteiro disser “2D infantil” ou “estilo Minecraft”, isso muda sozinho.</small>
               <details>
                 <summary>Lembrar para os próximos episódios</summary>
                 <label>
@@ -730,7 +741,7 @@ function Editor({ initial }: { initial: Book }) {
               <div className="step">
               <div className="line">
                 <strong>Cena {at + 1}</strong>
-                {c.line.trim() ? (
+                {c.line.trim() || c.audio ? (
                   <small className="ml-auto">Dura o tempo da fala</small>
                 ) : (
                   <Choice
@@ -776,7 +787,8 @@ function Editor({ initial }: { initial: Book }) {
                   maxLength={300}
                   value={c.line}
                   placeholder="Deixe vazio para uma cena sem fala"
-                  onChange={(ev) => scene(at, { line: ev.target.value })}
+                  // A voz gerada diz o texto antigo: mudou a fala, ela sai.
+                  onChange={(ev) => scene(at, { line: ev.target.value, ...(c.audio?.nome === ANTONIO && { audio: null }) })}
                 />
               </label>
               <label>
@@ -792,6 +804,7 @@ function Editor({ initial }: { initial: Book }) {
                   onValueChange={(v) => scene(at, { who: v })}
                 />
               </label>
+              <SceneNarration scene={c} onChange={(audio) => scene(at, { audio })} task={task} />
               <details>
                 <summary>Câmera, emoção e quem aparece</summary>
                 <p>Em automático, o Studio decide pela descrição da cena.</p>
@@ -833,6 +846,7 @@ function Editor({ initial }: { initial: Book }) {
                   )
                 })}
               </fieldset>
+              <small>Se quem fala não estiver marcado, só a voz dele é ouvida.</small>
               </details>
               </div>
               <aside className="scenePreview">
@@ -853,6 +867,7 @@ function Editor({ initial }: { initial: Book }) {
                 <figure className="shot">
                   <img src={shots[sceneKey].image} alt={'Prévia da cena ' + (at + 1)} />
                   <figcaption>Entendi: {shots[sceneKey].lido}</figcaption>
+                  <Missing items={shots[sceneKey].ignorado} />
                 </figure>
               ) : (
                 <div className="noShot"><ImageIcon aria-hidden="true" /></div>
@@ -868,7 +883,7 @@ function Editor({ initial }: { initial: Book }) {
             <h2>{e.title.trim() || 'Episódio ' + (num + 1)}</h2>
             <p>
               {scenes.length} {scenes.length === 1 ? 'cena' : 'cenas'} · {s.actors.length}{' '}
-              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {visual(s) === '2d' ? 'desenho 2D' : '3D'}
+              {s.actors.length === 1 ? 'personagem' : 'personagens'} · {looks.find((l) => l.value === visual(s))?.label}
             </p>
           </div>
           {!ready && (
@@ -896,6 +911,7 @@ function Editor({ initial }: { initial: Book }) {
             <Checkbox checked={subs} onChange={(ev) => setSubs(ev.target.checked)} />{' '}
             Colocar legendas
           </label>
+          <Missing items={missing.data?.ignorado} />
           <AiVideo ai={ai} />
           <Button
             disabled={!ready || !ai.ready}

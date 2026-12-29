@@ -36,4 +36,13 @@ class TrashTests(unittest.TestCase):
         self.assertEqual(self.client.post('/excluir/rascunho/..%5Csecret').status_code,400)
         self.assertEqual(self.client.post('/apagar/..',json={'confirmar':'..'}).status_code,404)
         self.assertTrue(self.project.exists())
+
+    def test_arquivo_ainda_sendo_lido(self):
+        # O player do cartão pode estar lendo o vídeo na hora de excluir.
+        (self.project/'estado').write_text('Pronto')
+        video=self.project/'saida/clips/a.mp4';video.parent.mkdir(parents=True);video.write_bytes(b'video')
+        leitor=video.open('rb');solta=threading.Timer(.4,leitor.close);solta.start();self.addCleanup(solta.join)
+        self.assertEqual(self.client.post('/excluir/video/'+self.project.name+'/a.mp4').status_code,200)
+        self.assertFalse(video.exists())
+
 if __name__=='__main__':unittest.main()

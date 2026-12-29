@@ -10,6 +10,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Clapperboard } from 'lucide-react'
 import { api, client, error, starting } from '../../lib/api'
 import Director from '../creations/Director'
+import { looks } from '../creations/directorPlan'
 import './workspace.css'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
@@ -27,6 +28,7 @@ const voices = [
   { value: 'M5', label: 'Masculina 5 · grave' },
 ]
 const episode = z.object({
+  visual: z.enum(['2d', 'roblox', 'minecraft']),
   dupla: z.enum(['amigos', 'bichos', 'floresta', 'espaco']),
   cenario: z.enum(['auto', 'dia', 'floresta', 'noite', 'praia', 'cidade']),
   mode: z.string(),
@@ -61,6 +63,7 @@ function Stories() {
   } = useForm<z.infer<typeof episode>>({
     resolver: zodResolver(episode),
     defaultValues: {
+      visual: '2d',
       dupla: 'amigos',
       cenario: 'auto',
       mode: 'auto',
@@ -74,6 +77,7 @@ function Stories() {
   const mode = watch('mode')
   const script = watch('script')
   const dupla = watch('dupla')
+  const visual = watch('visual')
   const cenario = watch('cenario')
   const previewScene = cenario === 'auto' ? 'dia' : cenario
   const pair = pairs.find((p) => p.value === dupla)!.label
@@ -88,7 +92,7 @@ function Stories() {
       (!narrator ||
         (script.trim().includes('\n') &&
           script.split('\n').some((s) => s.trim() && !/^\s*(n|narrador)\s*:/i.test(s)))))
-  function select(name: 'mode', label: string, options: { value: string; label: string }[]) {
+  function select(name: 'mode' | 'visual', label: string, options: { value: string; label: string }[]) {
     return (
       <label>
         {label}
@@ -176,13 +180,14 @@ function Stories() {
       <div className="editor">
         <figure className="lookPreview" aria-live="polite">
           <img
-            src={`/previews/2d-${dupla}-${previewScene}.webp`}
+            src={`/previews/${visual}-${dupla}-${previewScene}.webp`}
             alt={`Prévia de ${pair} em cenário de ${previewScene}`}
           />
           <figcaption className="lookCaption">
             {cenario === 'auto' ? 'O cenário muda com as falas' : pair}
           </figcaption>
         </figure>
+      {select('visual', 'Visual', looks.filter((l) => l.value !== '3d'))}
       <label>
         Personagens
         <Controller

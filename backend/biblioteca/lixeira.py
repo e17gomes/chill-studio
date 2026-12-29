@@ -3,11 +3,19 @@ import filecmp
 import json
 import re
 import shutil
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from flask import abort, request
 from backend.biblioteca.catalog import Catalog
+
+def move(path,target):
+    # No Windows, um vídeo que o player ainda está lendo só sai do lugar quando a leitura termina.
+    for _ in range(10):
+        try:return path.rename(target)
+        except PermissionError:time.sleep(.2)
+    path.rename(target)
 
 def install(app,base,lock):
     trash=base/'lixeira'
@@ -45,7 +53,7 @@ def install(app,base,lock):
                 if shared and i==1:
                     target.hardlink_to(path)
                 else:
-                    path.rename(target)
+                    move(path,target)
                     moved.append((target,path))
         except OSError:
             for tmp,original in reversed(moved):tmp.rename(original)
@@ -105,7 +113,7 @@ def install(app,base,lock):
             moved=[]
             try:
                 for src,dest in items:
-                    src.rename(dest)
+                    move(src,dest)
                     moved.append((src,dest))
             except OSError:
                 for src,dest in reversed(moved):dest.rename(src)

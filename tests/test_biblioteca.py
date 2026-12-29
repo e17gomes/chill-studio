@@ -1,4 +1,5 @@
 """Biblioteca e Agenda na interface compilada, com IPC, eventos e relógio simulados."""
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
@@ -10,6 +11,7 @@ window.word=(i,inicio,original)=>({i,inicio,fim:inicio+.4,original,texto:origina
 window.projects=[['a','Corte A'],['b','Corte B']].map(([id,nome])=>({id,nome,tipo:'corte',estado:'Processando',msg:'',bytes:0,clips:[]}));
 window.review={itens:[1,2,3].map(id=>({id,start:id*40,end:id*40+30,score:9-id,reason:'pergunta',selected:id<3,framing:[],fala:'fala '+id,aviso:'',repetido:[],chave:'k'+id})),
  janela:[0,600],fonte:true,erro:'',entrevista:true,contexto:8};
+window.contas=[{id:'a',nome:'Loja'},{id:'b',nome:'Clube'}];
 const post=(id,rede)=>({id,rede,arquivo:'v.mp4',nicho:'chill',titulo:'Título '+rede,texto:'Texto '+rede+'\\n\\n#'+rede,quando:'2099-01-1'+(rede==='tiktok'?1:2)+'T18:00',ia:false,infantil:false,tagsAuto:false});
 window.__TAURI_INTERNALS__={convertFileSrc:p=>p,transformCallback:cb=>{window['_'+ ++n]=cb;return n},invoke:async(cmd,args)=>{
  if(cmd==='plugin:event|listen'){if(mute)throw 'sem canal';listeners[n]=args.handler;return n}
@@ -20,8 +22,10 @@ window.__TAURI_INTERNALS__={convertFileSrc:p=>p,transformCallback:cb=>{window['_
  if(route.endsWith('/estado'))return {estado:''}
  if(route==='/api/revisao/b/salvar')return {...review,itens:review.itens.map((x,i)=>({...x,...body.itens[i]}))}
  if(route==='/api/revisao/b')return review
- if(route==='/api/agenda')return {connected:true,items:[post('t','tiktok'),post('y','youtube')],map:{'chill-tiktok':'ct','chill-youtube':'cy'},
-  channels:[{id:'ct',service:'tiktok',name:'Conta T'},{id:'cy',service:'youtube',name:'Conta Y'}]}
+ if(route==='/conectar'){if(body.key&&!body.conta)contas.push({id:'c',nome:body.nome||'Nova'});return {ok:true,falhas:[]}}
+ if(route.startsWith('/conta/')){contas=contas.filter(c=>!route.includes('/'+c.id+'/'));return {ok:true}}
+ if(route==='/api/agenda')return {connected:true,contas:structuredClone(contas),items:[post('t','tiktok'),post('y','youtube')],map:{'chill-tiktok':'ct','chill-youtube':'cy'},
+  channels:[{id:'ct',service:'tiktok',name:'Conta T',conta:'a'},{id:'cy',service:'youtube',name:'Conta Y',conta:'b'}].filter(x=>contas.some(c=>c.id===x.conta))}
  if(route==='/api/agenda/conferir')return {duplicados:window.repeated||[]}
  return route.startsWith('/midia/')||route.startsWith('/video/')?'about:blank':{}}}'''
 
@@ -130,6 +134,32 @@ with sync_playwright() as pw:
     expect(modal).to_contain_text('Duplicado')
     expect(modal.get_by_role('button', name='Confirmar envio')).to_be_disabled()
     assert count(page, '/post/t') == 0
+    assert not page.errors, page.errors
+
+    # Várias contas do Buffer: adicionar, trocar a chave de uma e remover outra.
+    modal.get_by_role('button', name='Cancelar').click()
+    page.get_by_role('link', name='Contas').click()
+    donos = page.get_by_role('list', name='Contas do Buffer').get_by_role('listitem')
+    expect(donos).to_have_count(2)
+    expect(donos.nth(0)).to_contain_text('1 canal')
+    page.get_by_role('button', name='Adicionar outra conta').click()
+    page.get_by_label('Nome da conta').fill('Novela')
+    page.locator('#key').fill('chave-c')
+    if len(sys.argv) > 1: page.screenshot(path=sys.argv[1] + '/contas.png')
+    page.get_by_role('button', name='Buscar canais').click()
+    expect(donos).to_have_count(3)
+    assert last(page, '/conectar') == {'key': 'chave-c', 'nome': 'Novela', 'conta': ''}
+    page.get_by_role('button', name='Trocar chave de Clube').click()
+    page.locator('#key').fill('chave-b')
+    page.get_by_role('button', name='Buscar canais').click()
+    modal.get_by_role('button', name='Trocar chave').click()
+    expect(page.locator('#key')).to_have_count(0)
+    assert last(page, '/conectar') == {'key': 'chave-b', 'nome': '', 'conta': 'b'}
+    page.get_by_role('button', name='Remover conta Loja').click()
+    expect(modal).to_contain_text('1 destino fica sem canal')
+    modal.get_by_role('button', name='Remover conta').click()
+    expect(donos).to_have_count(2)
+    assert count(page, '/conta/a/remover') == 1
     assert not page.errors, page.errors
 
     # Canal de eventos indisponível: consulta a cada 3 s, como era antes.

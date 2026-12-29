@@ -91,11 +91,11 @@ A transcrição local funciona em CPU e dispensa chave de API. Links do YouTube 
 | Fluxo | Quando usar | Como funciona |
 | --- | --- | --- |
 | Com roteiro | Criar séries com personagens, lugares e cenas próprios | Escreva o roteiro, ajuste o elenco que saiu dele, confira a prévia de cada cena e gere o episódio. Tudo é renderizado no PC. |
-| Diálogo rápido | Produzir desenhos 2D com duplas prontas | Escolha a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
+| Diálogo rápido | Produzir animações com duplas prontas | Escolha o visual, a dupla, cenário, vozes e velocidade. Escreva as falas e envie para renderização. |
 
 O **Diálogo rápido** aceita título de até 36 caracteres e roteiro de até 10.000 caracteres com no máximo 100 falas. Separe as falas por linha.
 
-O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em 3D ou em desenho 2D, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
+O modo **Com roteiro** segue quatro etapas: Roteiro, Personagens, Cenas e Gerar. As alterações são salvas sozinhas. Ele lê as descrições em português e monta personagens e cenários em desenho 2D, 3D, estilo Roblox ou estilo Minecraft, sem IA nem serviço externo. A série nasce vazia: título, visual, público e elenco saem do roteiro. Aceita até 20 personagens e 100 cenas. Exemplo de roteiro:
 
 ```text
 Título: A lua sumiu
@@ -111,9 +111,19 @@ N: Ninguém dormiu naquela noite.
 
 Em **Gerar**, a imagem pode ser a animação do Studio, grátis, ou ter a primeira cena ou todas feitas pelo Kling. Nesse caso você usa a sua chave da [fal.ai](https://fal.ai/dashboard/keys), protegida pelo Windows, e paga direto a ela. O Studio mostra o gasto máximo antes, envia uma imagem e a descrição de cada cena e nunca passa desse valor. Se uma cena falhar, fica a animação do Studio.
 
-A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D" ou "3D" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
+A abertura é opcional: `Título:`, `Série:`, `Estilo:` e `Personagens:`, com um por linha. Escrever "2D", "3D", "estilo Roblox" ou "estilo Minecraft" em qualquer ponto escolhe o visual, e "Mia, uma gata roxa, entra" também descreve a personagem. O que o roteiro não disser pode ser escolhido na tela.
 
-`[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas, e a linha **Entendi** da prévia mostra o que foi lido.
+`[lugar]` troca o cenário, `Nome:` é fala, `N:` é narração e o resto é ação e câmera. Câmera, movimento, emoção e quem aparece também podem ser escolhidos em cada cena. O vocabulário reconhecido fica em [visual.py](backend/criacoes/visual.py); palavras fora dele são ignoradas. A linha **Entendi** da prévia mostra o que foi lido, e **Não sei desenhar** lista o que o palco não tem, também na etapa Gerar.
+
+- **Objetos:** "segura", "entrega", "encaixa" e "morde" mostram uma caixa, na cor escrita na ação.
+- **Bichos:** ficam em pé como gente. Escreva "de quatro patas" na aparência para que andem como bichos.
+- **Só a voz:** se quem fala não estiver marcado em quem aparece, ou se a ação disser "Mia narrando", só a voz é ouvida.
+
+### Narração pronta
+
+Cada cena usa a voz local do personagem. Em **Usar outra narração**, você pode importar um WAV ou MP3 de até 30 MB e 2 minutos ou gerar a fala com a voz Antônio. O áudio toca com a legenda no tempo do episódio e aceita pausas antes e depois.
+
+A voz Antônio é online: **o texto da fala é enviado à Microsoft**, sempre depois de uma confirmação. Ela usa o [edge-tts](https://github.com/rany2/edge-tts), que não é um serviço oficial e pode parar de funcionar. Em uma cópia do código, instale com `.\.venv\Scripts\python.exe -m pip install edge-tts==7.4.3`. Sem ele, o resto do Studio funciona igual.
 
 ### Opções de roteiro
 
@@ -132,8 +142,10 @@ Depois de mudar o `PATH` ou as variáveis de ambiente, encerre o Studio pela ban
 
 1. Vincule suas redes no [painel de canais do Buffer](https://account.buffer.com/channels).
 2. Gere uma chave seguindo o [guia de autenticação do Buffer](https://developers.buffer.com/guides/authentication.html).
-3. Abra **Contas**, informe a chave e atualize os canais.
+3. Abra **Contas**, informe a chave e busque os canais. Para usar mais de uma conta do Buffer, clique em **Adicionar outra conta** e repita com a chave dela.
 4. Associe cada combinação de nicho e rede ao canal correto. Confira os destinos de Chill Entretenimento, Clube dos blocos e Novela de frutas antes do primeiro envio.
+
+Cada vídeo é enviado com a chave da conta dona do canal. **Atualizar canais** consulta todas as contas; se uma falhar, os canais dela continuam como estavam. Remover uma conta apaga só a chave, os canais e os vínculos deste PC: o que já está agendado no Buffer continua lá.
 
 Redes aceitas: TikTok, YouTube Shorts, Instagram Reels, Facebook Reels, Threads, X, LinkedIn, Pinterest, Bluesky, Mastodon e Substack. No Pinterest, cada board aparece como um destino. Google Business e Start Page não recebem vídeo pelo Buffer.
 
@@ -187,7 +199,7 @@ A opção `--agendar` faz **envios reais de todos os itens aprovados**. Revise a
 | `lixeira/` | Itens recuperáveis e metadados de restauração |
 | `studio.sqlite3` | Catálogo de projetos e documentos sincronizados com os arquivos locais |
 | `canais.json` e `contas.json` | Mapeamentos da interface e configuração do publicador independente |
-| `buffer.dpapi` | Chave local do Buffer protegida pelo Windows para o perfil de origem |
+| `buffer.dpapi` | Chaves das contas do Buffer protegidas pelo Windows para o perfil de origem |
 
 Para fazer backup, aguarde os trabalhos terminarem, escolha **Sair** na bandeja e copie os diretórios e arquivos da tabela para um local protegido. Preserve os JSONs junto com os bancos. Em outro perfil do Windows, prepare-se para reconectar a conta do Buffer. Favoritos e preferências visuais usam o armazenamento local do WebView2.
 
@@ -257,7 +269,7 @@ O parâmetro `-RebuildWeb` recompila a interface e a incorpora ao executável. `
 ### Verificação
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao
+.\.venv\Scripts\python.exe -m unittest tests.test_transport tests.test_lixeira tests.test_visual tests.test_agenda_variantes tests.test_buffer_contas tests.test_armazenamento tests.test_capas tests.test_entrevista tests.test_legendas_editor tests.test_publication_outcomes tests.test_redes tests.test_revisao
 .\.venv\Scripts\python.exe -m tests.test_publicar
 .\.venv\Scripts\python.exe -m tests.test_desktop
 .\.venv\Scripts\python.exe -m tests.test_diretor
