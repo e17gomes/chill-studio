@@ -40,6 +40,7 @@ export const names = {
 }
 export type Project = {
   tipo: 'criacao' | 'corte'
+  dark?: boolean
   id: string
   nome: string
   estado: string

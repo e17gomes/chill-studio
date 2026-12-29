@@ -17,6 +17,7 @@ import { Badge } from '../../components/ui/badge'
 import { finished, projectsQuery } from './useProjects'
 import { CaptionEditor } from './CaptionEditor'
 import { CoverEditor } from './CoverEditor'
+import { DarkProject } from './DarkProject'
 import { ReviewProject } from '../cuts/ReviewProject'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 
@@ -32,7 +33,7 @@ const cutSteps=[['download','Baixando'],['loudness','Analisando áudio'],['trans
 const creationSteps=[['Carregando vozes','Preparando falas'],['Renderizando em 3D','Renderizando animação'],['Adicionando legendas','Sincronizando legendas']]
 const darkSteps=[['Escrevendo roteiro','Roteiro'],['Gravando narração','Narração'],['Buscando imagens','Imagens'],['Montando plano','Montagem'],['Adicionando legendas','Legendas e trilha']]
 function progress(p: Project) {
-  const sequence = p.tipo !== 'criacao' ? cutSteps : darkSteps.some(([key]) => p.estado.includes(key)) ? darkSteps : creationSteps
+  const sequence = p.tipo !== 'criacao' ? cutSteps : p.dark ? darkSteps : creationSteps
   const found = p.msg.match(/PROGRESS\s+(\S+)\s+([\d.]+)%/)
   const at = sequence.findIndex(([key]) => (p.tipo === 'criacao' ? p.estado.includes(key) : found?.[1] === key))
   return {
@@ -44,6 +45,8 @@ function progress(p: Project) {
 }
 function ProgressChecklist({ project: p }: { project: Project }) {
   const { sequence, active, percent } = progress(p)
+  // Refazer uma cena ou montar um corte é um passo só.
+  if (p.dark && /^(Refazendo|Montando corte)/.test(p.estado)) return <p>{p.estado}</p>
   return (
     <ol className="processChecklist" aria-label={'Etapas: ' + p.estado}>
       {sequence.map(([key, label], i) => (
@@ -77,7 +80,8 @@ function Clip({ project: p, name }: { project: Project; name: string }) {
   }
   return (
     <div className="clip panel">
-      <Media src={'/video/' + src + '#t=0.2'} controls preload="metadata" playsInline />
+      <Media src={'/video/' + src + '#t=0.2'} controls preload="metadata" playsInline
+        onLoadedMetadata={(e) => { const v = e.currentTarget; v.closest<HTMLElement>('.clip')!.dataset.wide = String(v.videoWidth > v.videoHeight) }} />
       <div className="flex flex-col items-start gap-3 min-w-0">
         <h3>{copy?.titulo || name}</h3>
         <p>{copy?.texto}</p>
@@ -240,7 +244,13 @@ function OpenProject({ project: p }: { project: Project }) {
         <>
           {p.tipo === 'criacao' && p.msg && <p>{p.msg}</p>}
           <Clips project={p} />
+          {p.dark && <DarkProject project={p} />}
           {!p.clips.length && <p>Sem vídeos. Confira a lixeira para restaurar um corte.</p>}
+        </>
+      ) : p.dark && done ? (
+        <>
+          {p.msg && <p>{p.msg}</p>}
+          <DarkProject project={p} />
         </>
       ) : p.estado === 'Aguardando revisão' ? (
         <ReviewProject project={p} />
