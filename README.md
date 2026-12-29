@@ -4,11 +4,22 @@ Aplicativo para Windows que reúne **cortes de vídeo, criação de episódios e
 
 O Studio usa React em uma janela Tauri e mantém o processamento de mídia em Python. Arquivos e projetos ficam no computador. A conexão com o Buffer só é necessária para configurar canais e enviar publicações.
 
+**[Baixar para Windows](https://github.com/e17gomes/chill-studio/releases/latest)**
+
 [Instalação](#instalação) · [Módulos](#módulos) · [Cortes](#cortes) · [Criações](#criações) · [Publicação](#publicação) · [Dados e backup](#dados-e-backup) · [Desenvolvimento](#desenvolvimento) · [Solução de problemas](#solução-de-problemas)
 
 ## Instalação
 
-**Este repositório contém o código-fonte.** Os instaladores, ambientes Python, modelos, ferramentas de mídia e dados pessoais ficam fora do Git. As instruções de instalação abaixo pressupõem que você já tenha a distribuição Windows. Se clonou o repositório, consulte [Desenvolvimento](#desenvolvimento).
+### Baixar e instalar
+
+Use Windows 10 ou 11 x64 com WebView2 e o runtime Visual C++ x64. Python já vem incluído.
+
+1. Abra a [última versão](https://github.com/e17gomes/chill-studio/releases/latest) e baixe **ChillStudio-Windows.zip**.
+2. Clique com o botão direito no arquivo e escolha **Extrair tudo**. Dentro do ZIP a instalação não funciona.
+3. Execute **Instalar.cmd**. O aplicativo não tem assinatura digital, então o Windows pode mostrar um aviso.
+4. Em **Ajustes › Recursos**, instale o que for usar. O Studio baixa cada recurso do GitHub e confere a integridade. Comece por Vídeo.
+
+Os instaladores ficam nas releases, fora do Git. Para trabalhar no código, consulte [Desenvolvimento](#desenvolvimento).
 
 ### Se o Studio já está instalado
 
@@ -22,11 +33,9 @@ Abra o atalho **Chill Studio** na área de trabalho ou execute **Chill Studio.ex
 | Ctrl+B | Recolhe ou expande o menu em janelas largas |
 | Alt+1 a Alt+7 | Abre as seções na ordem do menu |
 
-### Instalação básica em outro computador
+### Instalar a partir de uma cópia local
 
-Use Windows 10 ou 11 x64 com WebView2 e o runtime Visual C++ x64. A distribuição inclui Python. Node.js e Rust são necessários apenas para desenvolvimento.
-
-1. Copie a pasta `Distribuicao/Basico/` para o computador de destino. Mantenha juntos `Instalar.cmd`, `instalar.ps1` e `Studio.zip`.
+1. Copie a pasta `Distribuicao/` para o computador de destino. Em `Basico/`, mantenha juntos `Instalar.cmd`, `instalar.ps1` e `Studio.zip`.
 2. Execute **Instalar.cmd**. O instalador extrai o conteúdo para `%LOCALAPPDATA%\Programs\ChillStudio`, cria o atalho e abre o aplicativo.
 3. Entre em **Ajustes › Recursos** para conferir o que está disponível. Meus vídeos, contas, publicação e planejamento já fazem parte do pacote básico.
 
@@ -38,7 +47,7 @@ O instalador para se a pasta de destino já existir. Antes de atualizar uma inst
 
 | Componente | Recursos | Pacote compactado | Espaço extraído |
 | --- | --- | ---: | ---: |
-| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 19,2 MB | 54,3 MB |
+| Básico | Desktop, Python, biblioteca, agenda, contas e planejamento | 21,7 MB | 59,5 MB |
 | Vídeo | FFmpeg e FFprobe para conversão, montagem e exportação | 186,5 MB | 444,3 MB |
 | Cortes | Clipsmith, Whisper base e análise de cenas | 302,2 MB | 576,8 MB |
 | Animação e vozes | Godot, Rhubarb e vozes locais do Supertonic | 583,2 MB | 843,8 MB |
@@ -50,7 +59,7 @@ Cortes e Animação dependem de Vídeo. Se `ffmpeg` e `ffprobe` já estiverem no
 ### Instalar recursos opcionais
 
 1. Abra **Ajustes › Recursos** e confira os recursos marcados como instalados.
-2. Por padrão, o Studio procura a pasta `Modulos` ao lado da pasta `Basico` usada na instalação. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Instalar de outra pasta ou endereço**.
+2. O Studio usa a pasta `Modulos` ao lado da pasta `Basico`, quando ela existe na instalação. Sem ela, baixa da release da mesma versão. Se os pacotes mudaram de lugar, informe a pasta que contém os ZIP em **Instalar de outra pasta ou endereço**.
 3. Clique em **Instalar** e confirme o espaço necessário. Comece por Vídeo se ele estiver ausente.
 
 ```text
@@ -65,7 +74,7 @@ Distribuicao/
     └── animacao.zip
 ```
 
-Também é possível informar o endereço HTTPS de uma pasta que hospede os pacotes. Não há endereço público pré-configurado. O Studio compara o SHA-256 de cada ZIP com o manifesto incluído no básico antes da extração. Use os arquivos da mesma distribuição.
+Também é possível informar o endereço HTTPS de uma pasta que hospede os pacotes. O Studio compara o SHA-256 de cada ZIP com o manifesto incluído no básico antes da extração. Use os arquivos da mesma distribuição.
 
 ## Cortes
 
@@ -350,7 +359,7 @@ O fluxo atual usa `Instalador/Studio.zip` como fonte dos componentes do pacote c
 .\.venv\Scripts\python.exe scripts/empacotamento/verify_basic.py
 ```
 
-O primeiro script separa os módulos e gera o manifesto de integridade. O segundo empacota a aplicação básica. O terceiro testa a extração e as rotas em uma pasta temporária. Para instalar os três módulos no ambiente de teste e verificar as dependências, execute `verify_basic.py --full` com o mesmo Python.
+O primeiro script separa os módulos e gera o manifesto de integridade. O segundo empacota a aplicação básica e gera `ChillStudio-Windows.zip`, o arquivo de download. Publique-o na release `v<versão>` junto dos três ZIP de `Modulos/`; a versão vem de `tauri.conf.json`. O terceiro testa a extração e as rotas em uma pasta temporária. Para instalar os três módulos no ambiente de teste e verificar as dependências, execute `verify_basic.py --full` com o mesmo Python.
 
 ## Solução de problemas
 
